@@ -4,13 +4,40 @@ import Login from "./pages/Login";
 import Dashboard from "./pages/Dashboard";
 import Targets from "./pages/Targets";
 
+import ProtectedRoute from "./components/ProtectedRoute";
+import AIIntegration from "./pages/AIIntegration";
+import VulnScan from "./pages/VulnScan";
 
 function App() {
   return (
     <BrowserRouter>
-
+    
       <Routes>
 
+          <Route element={<ProtectedRoute />}>
+
+
+          <Route
+  path="/scans"
+  element={<VulnScan />}
+/>
+
+  <Route
+    path="/dashboard"
+    element={<Dashboard />}
+  />
+
+  <Route
+    path="/targets"
+    element={<Targets />}
+  />
+
+  <Route
+    path="/ai"
+    element={<AIIntegration />}
+  />
+
+</Route>
         {/* Default */}
         <Route
           path="/"

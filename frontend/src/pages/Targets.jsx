@@ -197,16 +197,6 @@ function Targets() {
                   Scans
                 </button>
 
-                <button
-                  onClick={() => navigate("/vulnerabilities")}
-                  className="flex w-full items-center gap-3 rounded-lg px-3 py-3 text-sm text-slate-400 transition hover:bg-slate-800 hover:text-white"
-                >
-                  <span className="flex w-5 justify-center">
-                    ⚠
-                  </span>
-
-                  Vulnerabilities
-                </button>
 
                 <button
                   onClick={() => navigate("/reports")}

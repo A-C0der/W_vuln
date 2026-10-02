@@ -1,7 +1,44 @@
 from rest_framework import serializers
-from .models import Target
 
+from .models import Target, AIConfiguration
+from .models import ScannerConfiguration
+from .models import Scan
 
+class ScannerConfigurationSerializer(
+    serializers.ModelSerializer
+):
+    has_zap_api_key = serializers.SerializerMethodField()
+
+    class Meta:
+        model = ScannerConfiguration
+
+        fields = [
+            "id",
+            "has_zap_api_key",
+            "zap_api_key",
+            "created_at",
+            "updated_at",
+        ]
+
+        read_only_fields = [
+            "id",
+            "has_zap_api_key",
+            "created_at",
+            "updated_at",
+        ]
+
+        extra_kwargs = {
+            "zap_api_key": {
+                "write_only": True,
+                "required": False,
+            }
+        }
+
+    def get_has_zap_api_key(self, obj):
+        return bool(
+            obj.zap_api_key and
+            obj.zap_api_key.strip()
+        )
 class TargetSerializer(serializers.ModelSerializer):
 
     created_by = serializers.ReadOnlyField(
@@ -27,4 +64,125 @@ class TargetSerializer(serializers.ModelSerializer):
             "created_by",
             "created_at",
             "updated_at",
+        ]
+
+
+class AIConfigurationSerializer(
+    serializers.ModelSerializer
+):
+
+    api_key_configured = serializers.SerializerMethodField()
+
+    class Meta:
+        model = AIConfiguration
+
+        fields = [
+            "id",
+            "provider",
+            "api_key",
+            "api_key_configured",
+            "model",
+            "temperature",
+            "enabled",
+            "created_at",
+            "updated_at",
+        ]
+
+        read_only_fields = [
+            "id",
+            "api_key_configured",
+            "created_at",
+            "updated_at",
+        ]
+
+        extra_kwargs = {
+            "api_key": {
+                "write_only": True,
+                "required": False,
+            }
+        }
+
+
+    def get_api_key_configured(self, obj):
+
+        return bool(obj.api_key)
+
+
+    def create(self, validated_data):
+
+        user = self.context[
+            "request"
+        ].user
+
+        provider = validated_data.get(
+            "provider"
+        )
+
+        existing = AIConfiguration.objects.filter(
+            user=user,
+            provider=provider,
+        ).first()
+
+        if existing:
+
+            raise serializers.ValidationError({
+                "provider":
+                    "This provider is already configured."
+            })
+
+        return AIConfiguration.objects.create(
+            user=user,
+            **validated_data
+        )
+
+
+    def update(
+        self,
+        instance,
+        validated_data
+    ):
+
+        api_key = validated_data.get(
+            "api_key",
+            None
+        )
+
+        if not api_key:
+
+            validated_data.pop(
+                "api_key",
+                None
+            )
+
+        return super().update(
+            instance,
+            validated_data
+        )
+class ScanSerializer(serializers.ModelSerializer):
+    target_name = serializers.ReadOnlyField(
+        source="target.name"
+    )
+
+    class Meta:
+        model = Scan
+
+        fields = [
+            "id",
+            "target",
+            "target_name",
+            "status",
+            "result",
+            "error_message",
+            "created_at",
+            "completed_at",
+        ]
+
+        read_only_fields = [
+            "id",
+            "target_name",
+            "status",
+            "result",
+            "error_message",
+            "created_at",
+            "completed_at",
         ]

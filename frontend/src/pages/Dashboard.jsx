@@ -20,11 +20,6 @@ function Dashboard() {
       path: "/scans",
     },
     {
-      name: "Vulnerabilities",
-      icon: "⚠",
-      path: "/vulnerabilities",
-    },
-    {
       name: "Reports",
       icon: "▤",
       path: "/reports",
