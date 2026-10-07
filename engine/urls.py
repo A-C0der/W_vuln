@@ -16,11 +16,13 @@ from .views import (
     ScanListCreateView,
     ScanDetailView,
     ScanAIAnalysisView,
-
+    TelegramReportDeliveryView,
     WordReportView,
     ExcelReportView,
-
+    EmailReportDeliveryView,
+    EmailConfigurationView,
     TelegramReportDeliveryView,
+    TelegramConfigurationView,
     ViberReportDeliveryView,
 )
 
@@ -120,6 +122,29 @@ urlpatterns = [
         TelegramReportDeliveryView.as_view(),
         name="telegram-report-delivery",
     ),
+    path(
+    "integrations/telegram/",
+    TelegramConfigurationView.as_view(),
+    name="telegram-config",
+),
+
+path(
+    "integrations/email/",
+    EmailConfigurationView.as_view(),
+    name="email-config",
+),
+
+path(
+    "reports/<int:pk>/telegram/",
+    TelegramReportDeliveryView.as_view(),
+    name="telegram-report-delivery",
+),
+
+path(
+    "reports/<int:pk>/email/",
+    EmailReportDeliveryView.as_view(),
+    name="email-report-delivery",
+),
 
     path(
         "reports/<int:pk>/viber/",

@@ -82,22 +82,13 @@ function Sidebar() {
         />
 
         <NavItem
-          label="Viber"
-          path="/viber"
+          label="Email"
+          path="/email"
         />
 
         <NavItem
           label="AI Integration"
           path="/ai"
-        />
-
-        <div className="mb-3 mt-7 px-3 text-[10px] font-semibold uppercase tracking-[0.2em] text-slate-600">
-          System
-        </div>
-
-        <NavItem
-          label="Settings"
-          path="/settings"
         />
 
       </nav>

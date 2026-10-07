@@ -10,6 +10,8 @@ import SecurityReport from "./components/SecurityReport";
 import ProtectedRoute from "./components/ProtectedRoute";
 import AIIntegration from "./pages/AIIntegration";
 import VulnScan from "./pages/VulnScan";
+import Telegram from "./pages/Telegram";
+import Email from "./pages/Email";
 
 function App() {
   return (
@@ -83,6 +85,16 @@ function App() {
           element={<Navigate to="/login" replace />}
         />
 
+        <Route
+  path="/telegram"
+  element={<Telegram />}
+/>
+
+<Route
+  path="/email"
+  element={<Email />}
+/>
+
         {/* =====================================================
             UNKNOWN URL
         ====================================================== */}
@@ -92,6 +104,7 @@ function App() {
           element={<Navigate to="/login" replace />}
         />
 
+          
       </Routes>
     </BrowserRouter>
   );

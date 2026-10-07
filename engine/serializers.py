@@ -185,3 +185,94 @@ class ScanSerializer(serializers.ModelSerializer):
             "created_at",
             "completed_at",
         ]
+
+
+from .models import (
+    TelegramConfiguration,
+    EmailConfiguration,
+)
+
+
+class TelegramConfigurationSerializer(
+    serializers.ModelSerializer
+):
+    has_bot_token = serializers.SerializerMethodField()
+
+    class Meta:
+        model = TelegramConfiguration
+
+        fields = [
+            "id",
+            "has_bot_token",
+            "bot_token",
+            "chat_id",
+            "auto_send",
+            "enabled",
+            "created_at",
+            "updated_at",
+        ]
+
+        read_only_fields = [
+            "id",
+            "has_bot_token",
+            "created_at",
+            "updated_at",
+        ]
+
+        extra_kwargs = {
+            "bot_token": {
+                "write_only": True,
+                "required": False,
+            }
+        }
+
+    def get_has_bot_token(self, obj):
+        return bool(
+            obj.bot_token and
+            obj.bot_token.strip()
+        )
+
+
+class EmailConfigurationSerializer(
+    serializers.ModelSerializer
+):
+    has_password = serializers.SerializerMethodField()
+
+    class Meta:
+        model = EmailConfiguration
+
+        fields = [
+            "id",
+            "provider",
+            "smtp_host",
+            "smtp_port",
+            "username",
+            "password",
+            "has_password",
+            "recipients",
+            "auto_send",
+            "enabled",
+            "use_tls",
+            "created_at",
+            "updated_at",
+        ]
+
+        read_only_fields = [
+            "id",
+            "has_password",
+            "created_at",
+            "updated_at",
+        ]
+
+        extra_kwargs = {
+            "password": {
+                "write_only": True,
+                "required": False,
+            }
+        }
+
+    def get_has_password(self, obj):
+        return bool(
+            obj.password and
+            obj.password.strip()
+        )

@@ -20,6 +20,27 @@ from .serializers import TargetSerializer
 from .models import Target, AIConfiguration
 from .scanner import run_scan
 
+from .models import (
+    TelegramConfiguration,
+    EmailConfiguration,
+)
+
+from .email_service import (
+    send_email_report,
+    build_email_report,
+    EmailDeliveryError,
+)
+
+from .serializers import (
+    TelegramConfigurationSerializer,
+    EmailConfigurationSerializer,
+)
+from .telegram_service import (
+    send_telegram_message,
+    build_telegram_report,
+    TelegramError,
+)
+
 from .ai import (
     analyze_with_provider,
     AIProviderError,
@@ -1002,3 +1023,202 @@ class ViberReportDeliveryView(
             status=status.HTTP_200_OK
         )
 
+class TelegramConfigurationView(
+    generics.RetrieveUpdateAPIView
+):
+    serializer_class = (
+        TelegramConfigurationSerializer
+    )
+
+    permission_classes = [
+        IsAuthenticated
+    ]
+
+    def get_object(self):
+        configuration, _ = (
+            TelegramConfiguration.objects
+            .get_or_create(
+                user=self.request.user
+            )
+        )
+
+        return configuration
+
+
+class EmailConfigurationView(
+    generics.RetrieveUpdateAPIView
+):
+    serializer_class = (
+        EmailConfigurationSerializer
+    )
+
+    permission_classes = [
+        IsAuthenticated
+    ]
+
+    def get_object(self):
+        configuration, _ = (
+            EmailConfiguration.objects
+            .get_or_create(
+                user=self.request.user
+            )
+        )
+
+        return configuration
+
+class TelegramReportDeliveryView(APIView):
+
+    permission_classes = [
+        IsAuthenticated
+    ]
+
+    def post(
+        self,
+        request,
+        pk,
+    ):
+        scan = get_object_or_404(
+            Scan,
+            pk=pk,
+            target__created_by=request.user,
+        )
+
+        if not scan.ai_analysis:
+            return Response(
+                {
+                    "detail":
+                        "AI analysis is not available."
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        configuration = (
+            TelegramConfiguration.objects
+            .filter(
+                user=request.user,
+                enabled=True,
+            )
+            .first()
+        )
+
+        if not configuration:
+            return Response(
+                {
+                    "detail":
+                        "Telegram is not configured."
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        try:
+            message = (
+                build_telegram_report(scan)
+            )
+
+            send_telegram_message(
+                bot_token=configuration.bot_token,
+                chat_id=configuration.chat_id,
+                message=message,
+            )
+
+            return Response(
+                {
+                    "detail":
+                        "Telegram report sent successfully."
+                }
+            )
+
+        except TelegramError as exc:
+            return Response(
+                {
+                    "detail": str(exc)
+                },
+                status=status.HTTP_502_BAD_GATEWAY,
+            )
+
+class EmailReportDeliveryView(APIView):
+
+    permission_classes = [
+        IsAuthenticated
+    ]
+
+    def post(
+        self,
+        request,
+        pk,
+    ):
+        scan = get_object_or_404(
+            Scan,
+            pk=pk,
+            target__created_by=request.user,
+        )
+
+        if not scan.ai_analysis:
+            return Response(
+                {
+                    "detail":
+                        "AI analysis is not available."
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        configuration = (
+            EmailConfiguration.objects
+            .filter(
+                user=request.user,
+                enabled=True,
+            )
+            .first()
+        )
+
+        if not configuration:
+            return Response(
+                {
+                    "detail":
+                        "Email is not configured."
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if not configuration.recipients:
+            return Response(
+                {
+                    "detail":
+                        "No email recipients configured."
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        try:
+            body = build_email_report(
+                scan
+            )
+
+            send_email_report(
+                smtp_host=configuration.smtp_host,
+                smtp_port=configuration.smtp_port,
+                username=configuration.username,
+                password=configuration.password,
+                recipients=configuration.recipients,
+                subject=(
+                    f"Security Assessment Report - "
+                    f"{scan.target.name}"
+                ),
+                body=body,
+                use_tls=configuration.use_tls,
+            )
+
+            return Response(
+                {
+                    "detail":
+                        "Email report sent successfully."
+                }
+            )
+
+        except EmailDeliveryError as exc:
+            return Response(
+                {
+                    "detail": str(exc)
+                },
+                status=status.HTTP_502_BAD_GATEWAY,
+            )

@@ -199,17 +199,32 @@ class TelegramConfiguration(models.Model):
     )
 
     bot_token = models.TextField()
-    chat_id = models.CharField(max_length=255)
 
-    enabled = models.BooleanField(default=True)
+    chat_id = models.CharField(
+        max_length=255
+    )
 
-    auto_send_report = models.BooleanField(default=False)
+    auto_send = models.BooleanField(
+        default=False
+    )
 
-    created_at = models.DateTimeField(auto_now_add=True)
-    updated_at = models.DateTimeField(auto_now=True)
+    enabled = models.BooleanField(
+        default=True
+    )
+
+    created_at = models.DateTimeField(
+        auto_now_add=True
+    )
+
+    updated_at = models.DateTimeField(
+        auto_now=True
+    )
 
     def __str__(self):
-        return f"{self.user.username} - Telegram"
+        return (
+            f"{self.user.username} - Telegram"
+        )
+
 class EmailConfiguration(models.Model):
     PROVIDER_CHOICES = [
         ("gmail", "Gmail"),
@@ -229,19 +244,44 @@ class EmailConfiguration(models.Model):
         default="gmail",
     )
 
-    smtp_host = models.CharField(max_length=255)
-    smtp_port = models.PositiveIntegerField(default=587)
+    smtp_host = models.CharField(
+        max_length=255
+    )
+
+    smtp_port = models.PositiveIntegerField(
+        default=587
+    )
 
     username = models.EmailField()
+
     password = models.TextField()
 
-    recipients = models.JSONField(default=list, blank=True)
+    recipients = models.JSONField(
+        default=list,
+        blank=True,
+    )
 
-    enabled = models.BooleanField(default=True)
-    auto_send_report = models.BooleanField(default=False)
+    auto_send = models.BooleanField(
+        default=False
+    )
 
-    created_at = models.DateTimeField(auto_now_add=True)
-    updated_at = models.DateTimeField(auto_now=True)
+    enabled = models.BooleanField(
+        default=True
+    )
+
+    use_tls = models.BooleanField(
+        default=True
+    )
+
+    created_at = models.DateTimeField(
+        auto_now_add=True
+    )
+
+    updated_at = models.DateTimeField(
+        auto_now=True
+    )
 
     def __str__(self):
-        return f"{self.user.username} - Email"
+        return (
+            f"{self.user.username} - Email"
+        )
