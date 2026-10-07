@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import api from "../services/api";
+import Sidebar from "../components/Sidebar";
 
 function Targets() {
   const navigate = useNavigate();
@@ -122,188 +123,18 @@ function Targets() {
   };
 
   return (
-    <div className="min-h-screen w-full bg-slate-950 text-white">
-      <div className="flex min-h-screen w-full">
+    
+      <div className="min-h-screen bg-[#050b17] text-white">
+        <div>
 
-        {/* =========================
-            Sidebar
-        ========================= */}
-        <aside className="flex min-h-screen w-64 shrink-0 flex-col border-r border-slate-800 bg-slate-900">
-
-          {/* Logo */}
-          <div className="flex h-20 shrink-0 items-center border-b border-slate-800 px-5">
-            <div className="flex items-center gap-3">
-
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-600 shadow-lg shadow-blue-600/20">
-                <span className="text-sm font-bold">
-                  RT
-                </span>
-              </div>
-
-              <div>
-                <h1 className="text-lg font-bold tracking-tight">
-                  W-Vuln
-                </h1>
-
-                <p className="text-[11px] text-slate-500">
-                  Security Platform
-                </p>
-              </div>
-
-            </div>
-          </div>
-
-          {/* Navigation */}
-          <nav className="flex-1 overflow-y-auto px-3 py-5">
-
-            {/* Main Menu */}
-            <div>
-              <p className="mb-3 px-3 text-[10px] font-semibold uppercase tracking-[0.15em] text-slate-500">
-                Main Menu
-              </p>
-
-              <div className="space-y-1">
-
-                <button
-                  onClick={() => navigate("/dashboard")}
-                  className="flex w-full items-center gap-3 rounded-lg px-3 py-3 text-sm text-slate-400 transition hover:bg-slate-800 hover:text-white"
-                >
-                  <span className="flex w-5 justify-center">
-                    ▦
-                  </span>
-
-                  Dashboard
-                </button>
-
-                <button
-                  onClick={() => navigate("/targets")}
-                  className="flex w-full items-center gap-3 rounded-lg bg-blue-600 px-3 py-3 text-sm font-medium text-white shadow-lg shadow-blue-600/10"
-                >
-                  <span className="flex w-5 justify-center">
-                    ◎
-                  </span>
-
-                  Targets
-                </button>
-
-                <button
-                  onClick={() => navigate("/scans")}
-                  className="flex w-full items-center gap-3 rounded-lg px-3 py-3 text-sm text-slate-400 transition hover:bg-slate-800 hover:text-white"
-                >
-                  <span className="flex w-5 justify-center">
-                    ⌁
-                  </span>
-
-                  Scans
-                </button>
-
-
-                <button
-                  onClick={() => navigate("/reports")}
-                  className="flex w-full items-center gap-3 rounded-lg px-3 py-3 text-sm text-slate-400 transition hover:bg-slate-800 hover:text-white"
-                >
-                  <span className="flex w-5 justify-center">
-                    ▤
-                  </span>
-
-                  Reports
-                </button>
-
-              </div>
-            </div>
-
-            {/* Integrations */}
-            <div className="mt-8">
-
-              <p className="mb-3 px-3 text-[10px] font-semibold uppercase tracking-[0.15em] text-slate-500">
-                Integrations
-              </p>
-
-              <div className="space-y-1">
-
-                <button
-                  onClick={() => navigate("/telegram")}
-                  className="flex w-full items-center gap-3 rounded-lg px-3 py-3 text-sm text-slate-400 transition hover:bg-slate-800 hover:text-white"
-                >
-                  <span className="flex w-5 justify-center">
-                    ➤
-                  </span>
-
-                  Telegram
-                </button>
-
-                <button
-                  onClick={() => navigate("/viber")}
-                  className="flex w-full items-center gap-3 rounded-lg px-3 py-3 text-sm text-slate-400 transition hover:bg-slate-800 hover:text-white"
-                >
-                  <span className="flex w-5 justify-center">
-                    ◈
-                  </span>
-
-                  Viber
-                </button>
-
-                <button
-                  onClick={() => navigate("/ai")}
-                  className="flex w-full items-center gap-3 rounded-lg px-3 py-3 text-sm text-slate-400 transition hover:bg-slate-800 hover:text-white"
-                >
-                  <span className="flex w-5 justify-center">
-                    ✦
-                  </span>
-
-                  AI Integration
-                </button>
-
-              </div>
-            </div>
-
-            {/* System */}
-            <div className="mt-8">
-
-              <p className="mb-3 px-3 text-[10px] font-semibold uppercase tracking-[0.15em] text-slate-500">
-                System
-              </p>
-
-              <button
-                onClick={() => navigate("/settings")}
-                className="flex w-full items-center gap-3 rounded-lg px-3 py-3 text-sm text-slate-400 transition hover:bg-slate-800 hover:text-white"
-              >
-                <span className="flex w-5 justify-center">
-                  ⚙
-                </span>
-
-                Settings
-              </button>
-
-            </div>
-
-          </nav>
-
-          {/* Logout */}
-          <div className="shrink-0 border-t border-slate-800 p-4">
-
-            <button
-              onClick={handleLogout}
-              className="flex w-full items-center gap-3 rounded-lg px-3 py-3 text-sm text-slate-400 transition hover:bg-slate-800 hover:text-white"
-            >
-              <span className="flex w-5 justify-center">
-                ↪
-              </span>
-
-              Logout
-            </button>
-
-          </div>
-
-        </aside>
-
+        <Sidebar/>
         {/* =========================
             Main Content
         ========================= */}
-        <main className="min-w-0 flex-1 overflow-y-auto">
+        <main className="ml-74 min-h-screen  ">
 
           {/* Header */}
-          <header className="flex min-h-20 items-center justify-between border-b border-slate-800 px-8">
+          <header className="flex min-h-24 items-center justify-between border-b border-slate-800 px-8">
 
             <div>
               <h2 className="text-xl font-semibold">

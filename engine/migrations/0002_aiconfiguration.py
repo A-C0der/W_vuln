@@ -20,7 +20,6 @@ class Migration(migrations.Migration):
                 ('provider', models.CharField(choices=[('openai', 'OpenAI'), ('gemini', 'Gemini')], max_length=20)),
                 ('api_key', models.TextField()),
                 ('model', models.CharField(blank=True, default='', max_length=150)),
-                ('temperature', models.FloatField(default=0.2)),
                 ('enabled', models.BooleanField(default=True)),
                 ('created_at', models.DateTimeField(auto_now_add=True)),
                 ('updated_at', models.DateTimeField(auto_now=True)),

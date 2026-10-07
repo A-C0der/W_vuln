@@ -14,7 +14,14 @@ from .views import (
     AIConfigurationDetailView,
     AIModelsView,
     ScanListCreateView,
-        ScanDetailView,
+    ScanDetailView,
+    ScanAIAnalysisView,
+
+    WordReportView,
+    ExcelReportView,
+
+    TelegramReportDeliveryView,
+    ViberReportDeliveryView,
 )
 
 
@@ -85,9 +92,39 @@ urlpatterns = [
     name="scan-list-create",
 ),
 
-path(
+    path(
     "scans/<int:pk>/",
     ScanDetailView.as_view(),
     name="scan-detail",
 ),
+
+    path(
+        "ai/analyze/<int:pk>/",
+        ScanAIAnalysisView.as_view(),
+        name="scan-ai-analysis",
+        
+    ),
+    path(
+        "reports/<int:pk>/word/",
+        WordReportView.as_view(),
+        name="word-report",
+    ),
+
+    path(
+        "reports/<int:pk>/excel/",
+        ExcelReportView.as_view(),
+        name="excel-report",
+    ),
+    path(
+        "reports/<int:pk>/telegram/",
+        TelegramReportDeliveryView.as_view(),
+        name="telegram-report-delivery",
+    ),
+
+    path(
+        "reports/<int:pk>/viber/",
+        ViberReportDeliveryView.as_view(),
+        name="viber-report-delivery",
+    ),
+
 ]

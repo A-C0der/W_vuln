@@ -82,7 +82,6 @@ class AIConfigurationSerializer(
             "api_key",
             "api_key_configured",
             "model",
-            "temperature",
             "enabled",
             "created_at",
             "updated_at",

@@ -3,24 +3,6 @@ from django.db import models
 # Create your models here.
 from django.conf import settings
 from django.db import models
-
-class ScannerConfiguration(models.Model):
-    user = models.OneToOneField(
-        settings.AUTH_USER_MODEL,
-        on_delete=models.CASCADE,
-        related_name="scanner_configuration",
-    )
-
-    zap_api_key = models.TextField(
-        blank=True,
-        default="",
-    )
-
-    created_at = models.DateTimeField(auto_now_add=True)
-    updated_at = models.DateTimeField(auto_now=True)
-
-    def __str__(self):
-        return f"{self.user.username} - Scanner Configuration"
     
 class Target(models.Model):
 
@@ -73,44 +55,6 @@ class Target(models.Model):
     def __str__(self):
         return self.name
 
-class Scan(models.Model):
-    target = models.ForeignKey(
-        Target,
-        on_delete=models.CASCADE,
-        related_name="scans",
-    )
-
-    status = models.CharField(
-        max_length=20,
-        default="pending",
-    )
-
-    result = models.JSONField(
-        default=dict,
-        blank=True,
-    )
-
-    error_message = models.TextField(
-        blank=True,
-        default="",
-    )
-
-    created_at = models.DateTimeField(
-        auto_now_add=True,
-    )
-
-    completed_at = models.DateTimeField(
-        null=True,
-        blank=True,
-    )
-
-    class Meta:
-        ordering = ["-created_at"]
-
-    def __str__(self):
-        return f"{self.target.name} - {self.status}"
-
-
 class AIConfiguration(models.Model):
 
     PROVIDER_CHOICES = [
@@ -137,9 +81,7 @@ class AIConfiguration(models.Model):
         default="",
     )
 
-    temperature = models.FloatField(
-        default=0.2,
-    )
+  
 
     enabled = models.BooleanField(
         default=True,
@@ -159,3 +101,147 @@ class AIConfiguration(models.Model):
 
     def __str__(self):
         return f"{self.user.username} - {self.provider}"
+
+class ScannerConfiguration(models.Model):
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="scanner_configuration",
+    )
+
+    zap_api_key = models.TextField(
+        blank=True,
+        default=""
+    )
+
+    created_at = models.DateTimeField(
+        auto_now_add=True
+    )
+
+    updated_at = models.DateTimeField(
+        auto_now=True
+    )
+
+    def __str__(self):
+        return (
+            f"{self.user.username} - "
+            "Scanner Configuration"
+        )
+
+
+# =========================================================
+# SCAN
+# =========================================================
+
+class Scan(models.Model):
+
+    STATUS_CHOICES = [
+        ("pending", "Pending"),
+        ("running", "Running"),
+        ("completed", "Completed"),
+        ("completed_with_errors", "Completed With Errors"),
+        ("failed", "Failed"),
+    ]
+
+    target = models.ForeignKey(
+        Target,
+        on_delete=models.CASCADE,
+        related_name="scans",
+    )
+
+    status = models.CharField(
+        max_length=30,
+        choices=STATUS_CHOICES,
+        default="pending"
+    )
+
+    # Raw scanner result
+    result = models.JSONField(
+        default=dict,
+        blank=True
+    )
+
+    # AI-generated structured report
+    ai_analysis = models.JSONField(
+        default=dict,
+        blank=True
+    )
+
+    error_message = models.TextField(
+        blank=True,
+        default=""
+    )
+
+    created_at = models.DateTimeField(
+        auto_now_add=True
+    )
+
+    completed_at = models.DateTimeField(
+        null=True,
+        blank=True
+    )
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return (
+            f"{self.target.name} - "
+            f"{self.status}"
+        )
+
+class TelegramConfiguration(models.Model):
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="telegram_configuration",
+    )
+
+    bot_token = models.TextField()
+    chat_id = models.CharField(max_length=255)
+
+    enabled = models.BooleanField(default=True)
+
+    auto_send_report = models.BooleanField(default=False)
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f"{self.user.username} - Telegram"
+class EmailConfiguration(models.Model):
+    PROVIDER_CHOICES = [
+        ("gmail", "Gmail"),
+        ("microsoft", "Microsoft"),
+        ("custom", "Custom SMTP"),
+    ]
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="email_configuration",
+    )
+
+    provider = models.CharField(
+        max_length=20,
+        choices=PROVIDER_CHOICES,
+        default="gmail",
+    )
+
+    smtp_host = models.CharField(max_length=255)
+    smtp_port = models.PositiveIntegerField(default=587)
+
+    username = models.EmailField()
+    password = models.TextField()
+
+    recipients = models.JSONField(default=list, blank=True)
+
+    enabled = models.BooleanField(default=True)
+    auto_send_report = models.BooleanField(default=False)
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f"{self.user.username} - Email"

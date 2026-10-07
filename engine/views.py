@@ -1,7 +1,7 @@
 from django.shortcuts import render, redirect
 from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.decorators import login_required
-
+from django.http import HttpResponse
 from rest_framework import generics
 from rest_framework.permissions import IsAuthenticated
 from rest_framework import status
@@ -10,6 +10,7 @@ from rest_framework.views import APIView
 from .scanner import run_scan
 from django.utils import timezone
 from .models import ScannerConfiguration
+from django.shortcuts import get_object_or_404
 from .serializers import ScannerConfigurationSerializer
 from .models import Scan
 from .serializers import ScanSerializer
@@ -17,7 +18,17 @@ from .models import Target
 from .serializers import TargetSerializer
 
 from .models import Target, AIConfiguration
+from .scanner import run_scan
 
+from .ai import (
+    analyze_with_provider,
+    AIProviderError,
+)
+
+from .reports import (
+    build_word_report,
+    build_excel_report,
+)
 from .serializers import (
     TargetSerializer,
     AIConfigurationSerializer,
@@ -78,17 +89,147 @@ def login_view(request):
 
 class TargetListCreateView(generics.ListCreateAPIView):
 
-    serializer_class = TargetSerializer
-    permission_classes = [IsAuthenticated]
+    serializer_class = ScanSerializer
+
+    permission_classes = [
+        IsAuthenticated
+    ]
+
 
     def get_queryset(self):
-        return Target.objects.filter(
-            created_by=self.request.user
+
+        return Scan.objects.filter(
+            target__created_by=self.request.user
         )
 
-    def perform_create(self, serializer):
-        serializer.save(
-            created_by=self.request.user
+
+    def create(
+        self,
+        request,
+        *args,
+        **kwargs
+    ):
+
+        target_id = request.data.get(
+            "target"
+        )
+
+
+        if not target_id:
+
+            return Response(
+                {
+                    "detail":
+                        "Please select a target."
+                },
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+
+        try:
+
+            target = Target.objects.get(
+                id=target_id,
+                created_by=request.user,
+                status="active",
+            )
+
+        except Target.DoesNotExist:
+
+            return Response(
+                {
+                    "detail":
+                        "Target not found."
+                },
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+
+        configuration = (
+            ScannerConfiguration.objects
+            .filter(
+                user=request.user
+            )
+            .first()
+        )
+
+
+        zap_api_key = ""
+
+
+        if configuration:
+
+            zap_api_key = (
+                configuration.zap_api_key.strip()
+            )
+
+
+        scan = Scan.objects.create(
+            target=target,
+            status="running"
+        )
+
+
+        try:
+
+            result = run_scan(
+                target.name,
+                zap_api_key=zap_api_key
+            )
+
+
+            scan.result = result
+
+            scan.status = result.get(
+                "status",
+                "completed"
+            )
+
+            scan.error_message = ""
+
+            scan.completed_at = (
+                timezone.now()
+            )
+
+            scan.save(
+                update_fields=[
+                    "result",
+                    "status",
+                    "error_message",
+                    "completed_at",
+                ]
+            )
+
+
+        except Exception as exc:
+
+            scan.status = "failed"
+
+            scan.error_message = str(
+                exc
+            )
+
+            scan.completed_at = (
+                timezone.now()
+            )
+
+            scan.save(
+                update_fields=[
+                    "status",
+                    "error_message",
+                    "completed_at",
+                ]
+            )
+
+
+        serializer = self.get_serializer(
+            scan
+        )
+
+
+        return Response(
+            serializer.data,
+            status=status.HTTP_201_CREATED
         )
 
 
@@ -401,7 +542,7 @@ class ScanListCreateView(
 
 
 class ScanDetailView(
-    generics.RetrieveAPIView
+    generics.RetrieveDestroyAPIView
 ):
     serializer_class = ScanSerializer
 
@@ -413,3 +554,451 @@ class ScanDetailView(
         return Scan.objects.filter(
             target__created_by=self.request.user
         )
+
+
+class ScanAIAnalysisView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    # ============================================================
+    # GET - Return saved AI analysis
+    # ============================================================
+
+    def get(self, request, pk):
+
+        scan = get_object_or_404(
+            Scan,
+            pk=pk,
+            target__created_by=request.user,
+        )
+
+        if not scan.ai_analysis:
+            return Response(
+                {
+                    "detail": (
+                        "AI analysis is not available "
+                        "for this scan."
+                    )
+                },
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        return Response(
+            {
+                "id": scan.id,
+                "scan_id": scan.id,
+                "target_name": scan.target.name,
+                "target": scan.target.name,
+                "status": scan.status,
+                "created_at": scan.created_at,
+                "completed_at": scan.completed_at,
+                "provider": (
+                    scan.ai_analysis.get("provider")
+                    if isinstance(scan.ai_analysis, dict)
+                    else None
+                ),
+                "analysis": scan.ai_analysis,
+                "ai_analysis": scan.ai_analysis,
+                "result": scan.result or {},
+            },
+            status=status.HTTP_200_OK,
+        )
+
+    # ============================================================
+    # POST - Run AI analysis
+    # ============================================================
+
+    def post(self, request, pk):
+
+        scan = get_object_or_404(
+            Scan,
+            pk=pk,
+            target__created_by=request.user,
+        )
+
+        # ----------------------------------------------------
+        # Provider selected by user
+        # ----------------------------------------------------
+
+        provider = (
+            request.data.get("provider", "")
+            .strip()
+            .lower()
+        )
+
+        if provider not in [
+            "openai",
+            "gemini",
+        ]:
+            return Response(
+                {
+                    "detail": (
+                        "Please select either "
+                        "OpenAI or Gemini."
+                    )
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        # ----------------------------------------------------
+        # Get selected provider configuration
+        # ----------------------------------------------------
+
+        configuration = (
+            AIConfiguration.objects
+            .filter(
+                user=request.user,
+                provider=provider,
+                enabled=True,
+            )
+            .first()
+        )
+
+        if not configuration:
+            return Response(
+                {
+                    "detail": (
+                        f"No enabled {provider} "
+                        "configuration found. "
+                        "Please configure it first."
+                    )
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        # ----------------------------------------------------
+        # API key
+        # ----------------------------------------------------
+
+        api_key = (
+            configuration.api_key or ""
+        ).strip()
+
+        if not api_key:
+            return Response(
+                {
+                    "detail": (
+                        f"{provider.title()} API key "
+                        "is not configured."
+                    )
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        # ----------------------------------------------------
+        # Scan result check
+        # ----------------------------------------------------
+
+        if not scan.result:
+            return Response(
+                {
+                    "detail": (
+                        "Scanner result is empty. "
+                        "Please complete the scan first."
+                    )
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        # ----------------------------------------------------
+        # AI analysis
+        # ----------------------------------------------------
+
+        try:
+
+            analysis = analyze_with_provider(
+                provider=provider,
+                api_key=api_key,
+                model=configuration.model,
+                scan_result=scan.result,
+            )
+
+            # ------------------------------------------------
+            # Save result
+            # ------------------------------------------------
+
+            scan.ai_analysis = analysis
+
+            scan.save(
+                update_fields=[
+                    "ai_analysis"
+                ]
+            )
+
+            return Response(
+                {
+                    "id": scan.id,
+                    "scan_id": scan.id,
+                    "provider": provider,
+                    "analysis": analysis,
+                    "ai_analysis": analysis,
+                    "target_name": scan.target.name,
+                    "target": scan.target.name,
+                    "result": scan.result or {},
+                },
+                status=status.HTTP_200_OK,
+            )
+
+        except AIProviderError as exc:
+
+            return Response(
+                {
+                    "detail": (
+                        f"AI analysis failed: {str(exc)}"
+                    )
+                },
+                status=status.HTTP_502_BAD_GATEWAY,
+            )
+
+        except Exception as exc:
+
+            return Response(
+                {
+                    "detail": (
+                        f"AI analysis failed: {str(exc)}"
+                    )
+                },
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            )
+    
+
+class ExcelReportView(
+    APIView
+):
+
+    permission_classes = [
+        IsAuthenticated
+    ]
+
+
+    def get(
+        self,
+        request,
+        pk
+    ):
+
+        try:
+
+            scan = Scan.objects.get(
+                id=pk,
+                target__created_by=request.user
+            )
+
+        except Scan.DoesNotExist:
+
+            return Response(
+                {
+                    "detail":
+                        "Scan not found."
+                },
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+
+        if not scan.ai_analysis:
+
+            return Response(
+                {
+                    "detail":
+                        "AI analysis is not available."
+                },
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+
+        workbook = build_excel_report(
+            scan.ai_analysis
+        )
+
+
+        response = HttpResponse(
+            workbook.getvalue(),
+            content_type=(
+                "application/vnd.openxmlformats-officedocument."
+                "spreadsheetml.sheet"
+            )
+        )
+
+
+        response[
+            "Content-Disposition"
+        ] = (
+            "attachment; "
+            f'filename="{scan.target.name}-'
+            'security-report.xlsx"'
+        )
+
+
+        return response
+class WordReportView(
+    APIView
+):
+
+    permission_classes = [
+        IsAuthenticated
+    ]
+
+
+    def get(
+        self,
+        request,
+        pk
+    ):
+
+        try:
+
+            scan = Scan.objects.get(
+                id=pk,
+                target__created_by=request.user
+            )
+
+        except Scan.DoesNotExist:
+
+            return Response(
+                {
+                    "detail":
+                        "Scan not found."
+                },
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+
+        if not scan.ai_analysis:
+
+            return Response(
+                {
+                    "detail":
+                        "AI analysis is not available."
+                },
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+
+        document = build_word_report(
+            scan.ai_analysis
+        )
+
+
+        response = HttpResponse(
+            document.getvalue(),
+            content_type=(
+                "application/vnd.openxmlformats-officedocument."
+                "wordprocessingml.document"
+            )
+        )
+
+
+        response[
+            "Content-Disposition"
+        ] = (
+            "attachment; "
+            f'filename="{scan.target.name}-'
+            'security-report.docx"'
+        )
+
+
+        return response
+class TelegramReportDeliveryView(
+    APIView
+):
+
+    permission_classes = [
+        IsAuthenticated
+    ]
+
+
+    def post(
+        self,
+        request,
+        pk
+    ):
+
+        try:
+
+            scan = Scan.objects.get(
+                id=pk,
+                target__created_by=request.user
+            )
+
+        except Scan.DoesNotExist:
+
+            return Response(
+                {
+                    "detail":
+                        "Scan not found."
+                },
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+
+        if not scan.ai_analysis:
+
+            return Response(
+                {
+                    "detail":
+                        "AI analysis is not available."
+                },
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+
+        return Response(
+            {
+                "detail":
+                    "Telegram report delivery is ready for integration.",
+                "scan_id": scan.id,
+            },
+            status=status.HTTP_200_OK
+        )
+class ViberReportDeliveryView(
+    APIView
+):
+
+    permission_classes = [
+        IsAuthenticated
+    ]
+
+
+    def post(
+        self,
+        request,
+        pk
+    ):
+
+        try:
+
+            scan = Scan.objects.get(
+                id=pk,
+                target__created_by=request.user
+            )
+
+        except Scan.DoesNotExist:
+
+            return Response(
+                {
+                    "detail":
+                        "Scan not found."
+                },
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+
+        if not scan.ai_analysis:
+
+            return Response(
+                {
+                    "detail":
+                        "AI analysis is not available."
+                },
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+
+        return Response(
+            {
+                "detail":
+                    "Viber report delivery is ready for integration.",
+                "scan_id": scan.id,
+            },
+            status=status.HTTP_200_OK
+        )
+
