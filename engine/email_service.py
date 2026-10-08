@@ -16,6 +16,7 @@ def send_email_report(
     subject,
     body,
     use_tls=True,
+    attachments=None,
 ):
     if not smtp_host:
         raise EmailDeliveryError(
@@ -47,11 +48,45 @@ def send_email_report(
 
     message.set_content(body)
 
+    # =====================================================
+    # ATTACHMENTS
+    # =====================================================
+
+    if attachments:
+
+        for attachment in attachments:
+
+            filename = attachment[0]
+            file_content = attachment[1]
+            content_type = attachment[2]
+
+            if not file_content:
+                continue
+
+            maintype, subtype = (
+                content_type.split(
+                    "/",
+                    1,
+                )
+            )
+
+            message.add_attachment(
+                file_content,
+                maintype=maintype,
+                subtype=subtype,
+                filename=filename,
+            )
+
+    # =====================================================
+    # SMTP
+    # =====================================================
+
     try:
+
         with smtplib.SMTP(
             smtp_host,
             smtp_port,
-            timeout=30,
+            timeout=600,
         ) as server:
 
             if use_tls:
@@ -67,11 +102,17 @@ def send_email_report(
             )
 
     except Exception as exc:
+
         raise EmailDeliveryError(
             str(exc)
         )
+
+
 def build_email_report(scan):
-    analysis = scan.ai_analysis or {}
+
+    analysis = (
+        scan.ai_analysis or {}
+    )
 
     target = (
         analysis.get("target")
@@ -94,6 +135,31 @@ def build_email_report(scan):
         or []
     )
 
+    critical = 0
+    high = 0
+    medium = 0
+    low = 0
+    informational = 0
+
+    for finding in findings:
+        if not isinstance(finding, dict):
+            continue
+
+        severity = (
+        finding.get("severity")
+        or "Informational"
+    ).strip().lower()
+
+        if severity == "critical":
+            critical += 1
+        elif severity == "high":
+            high += 1
+        elif severity == "medium":
+            medium += 1
+        elif severity == "low":
+            low += 1
+        else:
+            informational += 1
     lines = [
         "W-VULN SECURITY ASSESSMENT REPORT",
         "",
@@ -101,6 +167,13 @@ def build_email_report(scan):
         f"Risk Level: {risk}",
         f"Total Findings: {len(findings)}",
         "",
+        "SEVERITY SUMMARY",
+    "---------------",
+    f"🔴 Critical: {critical}",
+    f"🟠 High: {high}",
+    f"🟡 Medium: {medium}",
+    f"🔵 Low: {low}",
+    f"⚪ Informational: {informational}",
         "SUMMARY",
         "-------",
         summary,
@@ -108,43 +181,4 @@ def build_email_report(scan):
         "FINDINGS",
         "--------",
     ]
-
-    for index, finding in enumerate(
-        findings,
-        start=1,
-    ):
-        lines.extend(
-            [
-                "",
-                f"{index}. "
-                f"{finding.get('title', '')}",
-                f"Severity: "
-                f"{finding.get('severity', 'Informational')}",
-                f"Status: "
-                f"{finding.get('status') or 'Open'}",
-                f"Affected URL / Path: "
-                f"{finding.get('url_path') or 'N/A'}",
-                f"CVE: "
-                f"{finding.get('cve') or 'N/A'}",
-                "",
-                "Description:",
-                finding.get(
-                    "description",
-                    "",
-                ),
-                "",
-                "Impact:",
-                finding.get(
-                    "impact",
-                    "",
-                ),
-                "",
-                "Recommendation:",
-                finding.get(
-                    "recommendation",
-                    "",
-                ),
-            ]
-        )
-
     return "\n".join(lines)

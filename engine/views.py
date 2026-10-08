@@ -38,6 +38,7 @@ from .serializers import (
 from .telegram_service import (
     send_telegram_message,
     build_telegram_report,
+    send_telegram_report,
     TelegramError,
 )
 
@@ -970,58 +971,6 @@ class TelegramReportDeliveryView(
             },
             status=status.HTTP_200_OK
         )
-class ViberReportDeliveryView(
-    APIView
-):
-
-    permission_classes = [
-        IsAuthenticated
-    ]
-
-
-    def post(
-        self,
-        request,
-        pk
-    ):
-
-        try:
-
-            scan = Scan.objects.get(
-                id=pk,
-                target__created_by=request.user
-            )
-
-        except Scan.DoesNotExist:
-
-            return Response(
-                {
-                    "detail":
-                        "Scan not found."
-                },
-                status=status.HTTP_404_NOT_FOUND
-            )
-
-
-        if not scan.ai_analysis:
-
-            return Response(
-                {
-                    "detail":
-                        "AI analysis is not available."
-                },
-                status=status.HTTP_400_BAD_REQUEST
-            )
-
-
-        return Response(
-            {
-                "detail":
-                    "Viber report delivery is ready for integration.",
-                "scan_id": scan.id,
-            },
-            status=status.HTTP_200_OK
-        )
 
 class TelegramConfigurationView(
     generics.RetrieveUpdateAPIView
@@ -1111,31 +1060,41 @@ class TelegramReportDeliveryView(APIView):
             )
 
         try:
-            message = (
-                build_telegram_report(scan)
-            )
 
-            send_telegram_message(
+            result = send_telegram_report(
+                scan=scan,
                 bot_token=configuration.bot_token,
                 chat_id=configuration.chat_id,
-                message=message,
             )
 
             return Response(
                 {
                     "detail":
-                        "Telegram report sent successfully."
-                }
+                        "Telegram report sent successfully.",
+                    "message": result.get(
+                        "message",
+                        False,
+                    ),
+                    "word": result.get(
+                        "word",
+                        False,
+                    ),
+                    "excel": result.get(
+                        "excel",
+                        False,
+                    ),
+                },
+                status=status.HTTP_200_OK,
             )
 
         except TelegramError as exc:
+
             return Response(
                 {
                     "detail": str(exc)
                 },
                 status=status.HTTP_502_BAD_GATEWAY,
             )
-
 class EmailReportDeliveryView(APIView):
 
     permission_classes = [
@@ -1190,9 +1149,38 @@ class EmailReportDeliveryView(APIView):
             )
 
         try:
+
+            # ==========================================
+            # EMAIL BODY
+            # ==========================================
+
             body = build_email_report(
                 scan
             )
+
+            # ==========================================
+            # WORD REPORT
+            # ==========================================
+
+            word_file = build_word_report(
+                scan.ai_analysis
+            )
+
+            word_file.seek(0)
+
+            # ==========================================
+            # EXCEL REPORT
+            # ==========================================
+
+            excel_file = build_excel_report(
+                scan.ai_analysis
+            )
+
+            excel_file.seek(0)
+
+            # ==========================================
+            # SEND EMAIL
+            # ==========================================
 
             send_email_report(
                 smtp_host=configuration.smtp_host,
@@ -1206,16 +1194,43 @@ class EmailReportDeliveryView(APIView):
                 ),
                 body=body,
                 use_tls=configuration.use_tls,
+
+                attachments=[
+                    (
+                        f"{scan.target.name}"
+                        "-security-report.docx",
+                        word_file.getvalue(),
+                        (
+                            "application/"
+                            "vnd.openxmlformats-officedocument."
+                            "wordprocessingml.document"
+                        ),
+                    ),
+                    (
+                        f"{scan.target.name}"
+                        "-security-report.xlsx",
+                        excel_file.getvalue(),
+                        (
+                            "application/"
+                            "vnd.openxmlformats-officedocument."
+                            "spreadsheetml.sheet"
+                        ),
+                    ),
+                ],
             )
 
             return Response(
                 {
                     "detail":
-                        "Email report sent successfully."
-                }
+                        "Email report sent successfully.",
+                    "word": True,
+                    "excel": True,
+                },
+                status=status.HTTP_200_OK,
             )
 
         except EmailDeliveryError as exc:
+
             return Response(
                 {
                     "detail": str(exc)

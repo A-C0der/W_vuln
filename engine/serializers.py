@@ -3,6 +3,10 @@ from rest_framework import serializers
 from .models import Target, AIConfiguration
 from .models import ScannerConfiguration
 from .models import Scan
+from .models import (
+    TelegramConfiguration,
+    EmailConfiguration,
+)
 
 class ScannerConfigurationSerializer(
     serializers.ModelSerializer
@@ -157,6 +161,7 @@ class AIConfigurationSerializer(
             instance,
             validated_data
         )
+
 class ScanSerializer(serializers.ModelSerializer):
     target_name = serializers.ReadOnlyField(
         source="target.name"
@@ -171,6 +176,7 @@ class ScanSerializer(serializers.ModelSerializer):
             "target_name",
             "status",
             "result",
+            "ai_analysis",
             "error_message",
             "created_at",
             "completed_at",
@@ -181,16 +187,15 @@ class ScanSerializer(serializers.ModelSerializer):
             "target_name",
             "status",
             "result",
+            "ai_analysis",
             "error_message",
             "created_at",
+            "word_report_path",
+            "excel_report_path",
             "completed_at",
         ]
+   
 
-
-from .models import (
-    TelegramConfiguration,
-    EmailConfiguration,
-)
 
 
 class TelegramConfigurationSerializer(
@@ -243,6 +248,7 @@ class EmailConfigurationSerializer(
 
         fields = [
             "id",
+            "from_email",
             "provider",
             "smtp_host",
             "smtp_port",

@@ -9,7 +9,7 @@ from zapv2 import ZAPv2
 # Generic Command Runner
 # =========================================================
 
-def run_command(command, timeout=120):
+def run_command(command, timeout=180):
     if not command:
         return {
             "status": "error",

@@ -23,7 +23,7 @@ from .views import (
     EmailConfigurationView,
     TelegramReportDeliveryView,
     TelegramConfigurationView,
-    ViberReportDeliveryView,
+   
 )
 
 
@@ -146,10 +146,5 @@ path(
     name="email-report-delivery",
 ),
 
-    path(
-        "reports/<int:pk>/viber/",
-        ViberReportDeliveryView.as_view(),
-        name="viber-report-delivery",
-    ),
 
 ]

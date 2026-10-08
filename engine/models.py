@@ -1,9 +1,10 @@
 from django.db import models
-
+from django.contrib.auth.models import User
 # Create your models here.
 from django.conf import settings
 from django.db import models
-    
+
+
 class Target(models.Model):
 
     TARGET_TYPES = [
@@ -181,6 +182,18 @@ class Scan(models.Model):
         null=True,
         blank=True
     )
+    word_report_path = models.CharField(
+    max_length=500,
+    blank=True,
+    default="",
+)
+
+    excel_report_path = models.CharField(
+    max_length=500,
+    blank=True,
+    default="",
+)
+
 
     class Meta:
         ordering = ["-created_at"]
@@ -201,15 +214,17 @@ class TelegramConfiguration(models.Model):
     bot_token = models.TextField()
 
     chat_id = models.CharField(
-        max_length=255
-    )
-
-    auto_send = models.BooleanField(
-        default=False
+        max_length=255,
+        help_text="Telegram group, channel or chat ID",
     )
 
     enabled = models.BooleanField(
         default=True
+    )
+
+    auto_send = models.BooleanField(
+        default=False,
+        help_text="Automatically send reports after AI analysis.",
     )
 
     created_at = models.DateTimeField(
@@ -221,12 +236,10 @@ class TelegramConfiguration(models.Model):
     )
 
     def __str__(self):
-        return (
-            f"{self.user.username} - Telegram"
-        )
+        return f"{self.user.username} - Telegram"
 
 class EmailConfiguration(models.Model):
-    PROVIDER_CHOICES = [
+    SMTP_CHOICES = [
         ("gmail", "Gmail"),
         ("microsoft", "Microsoft"),
         ("custom", "Custom SMTP"),
@@ -240,7 +253,7 @@ class EmailConfiguration(models.Model):
 
     provider = models.CharField(
         max_length=20,
-        choices=PROVIDER_CHOICES,
+        choices=SMTP_CHOICES,
         default="gmail",
     )
 
@@ -256,17 +269,20 @@ class EmailConfiguration(models.Model):
 
     password = models.TextField()
 
+    from_email = models.EmailField( default="email@example.com")
+
     recipients = models.JSONField(
         default=list,
         blank=True,
     )
 
-    auto_send = models.BooleanField(
-        default=False
-    )
-
     enabled = models.BooleanField(
         default=True
+    )
+
+    auto_send = models.BooleanField(
+        default=False,
+        help_text="Automatically send reports after AI analysis.",
     )
 
     use_tls = models.BooleanField(
@@ -282,6 +298,4 @@ class EmailConfiguration(models.Model):
     )
 
     def __str__(self):
-        return (
-            f"{self.user.username} - Email"
-        )
+        return f"{self.user.username} - Email"
