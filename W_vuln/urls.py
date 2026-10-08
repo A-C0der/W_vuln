@@ -16,10 +16,16 @@ Including another URLconf
 """
 from django.contrib import admin
 from django.urls import path,include
+from django.shortcuts import redirect
+
+
+def admin_redirect(request):
+    return redirect('/admin/')
 
 urlpatterns = [
     path('admin/', admin.site.urls),
-   path("api/", include("engine.urls")),
+    path("api/", include("engine.urls")),
+    path('', admin_redirect),
 
    # path("recon/", include("recon.urls")),
 ]
