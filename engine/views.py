@@ -9,9 +9,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from .scanner import run_scan
 from django.utils import timezone
-from .models import ScannerConfiguration
 from django.shortcuts import get_object_or_404
-from .serializers import ScannerConfigurationSerializer
 from .models import Scan
 from .serializers import ScanSerializer
 from .models import Target
@@ -23,6 +21,7 @@ from .scanner import run_scan
 from .models import (
     TelegramConfiguration,
     EmailConfiguration,
+    ZAPProxyConfiguration,
 )
 
 from .email_service import (
@@ -34,6 +33,7 @@ from .email_service import (
 from .serializers import (
     TelegramConfigurationSerializer,
     EmailConfigurationSerializer,
+    ZAPProxyConfigurationSerializer,
 )
 from .telegram_service import (
     send_telegram_message,
@@ -61,26 +61,6 @@ from .ai import (
     get_provider_models,
 )
 
-
-class ScannerConfigurationView(
-    generics.RetrieveUpdateAPIView
-):
-    serializer_class = (
-        ScannerConfigurationSerializer
-    )
-
-    permission_classes = [
-        IsAuthenticated
-    ]
-
-    def get_object(self):
-        configuration, created = (
-            ScannerConfiguration.objects.get_or_create(
-                user=self.request.user
-            )
-        )
-
-        return configuration
     
 def login_view(request):
     if request.user.is_authenticated:
@@ -167,29 +147,22 @@ class TargetListCreateView(generics.ListCreateAPIView):
             )
 
 
-        configuration = (
-            ScannerConfiguration.objects
-            .filter(
-                user=request.user
-            )
-            .first()
+
+        configuration = ZAPProxyConfiguration.objects.filter(
+            user=request.user
+        ).first()
+
+        zap_api_key = (
+            configuration.api_key.strip()
+            if configuration and configuration.api_key
+            else ""
         )
-
-
-        zap_api_key = ""
-
-
-        if configuration:
-
-            zap_api_key = (
-                configuration.zap_api_key.strip()
-            )
-
 
         scan = Scan.objects.create(
             target=target,
             status="running"
         )
+
 
 
         try:
@@ -415,41 +388,28 @@ class AIModelsView(APIView):
                 },
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR
             )
-class ScanListCreateView(
-    generics.ListCreateAPIView
-):
-    serializer_class = ScanSerializer
+# ============================================================
+# SCAN LIST / CREATE
+# ============================================================
 
-    permission_classes = [
-        IsAuthenticated
-    ]
+class ScanListCreateView(generics.ListCreateAPIView):
+    serializer_class = ScanSerializer
+    permission_classes = [IsAuthenticated]
+
+    # Get the dedicated ZAP Proxy configuration.
 
     def get_queryset(self):
         return Scan.objects.filter(
             target__created_by=self.request.user
-        )
+        ).select_related("target")
 
-    def create(
-        self,
-        request,
-        *args,
-        **kwargs
-    ):
-        target_id = request.data.get(
-            "target"
-        )
+    def create(self, request, *args, **kwargs):
+        target_id = request.data.get("target")
 
-        # -------------------------------------------------
         # Validate target
-        # -------------------------------------------------
-
         if not target_id:
             return Response(
-                {
-                    "detail": (
-                        "Please select a target."
-                    )
-                },
+                {"detail": "Please select a target."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
@@ -459,87 +419,55 @@ class ScanListCreateView(
                 created_by=request.user,
                 status="active",
             )
-
-        except Target.DoesNotExist:
+        except (Target.DoesNotExist, ValueError, TypeError):
             return Response(
-                {
-                    "detail": (
-                        "Target not found."
-                    )
-                },
+                {"detail": "Target not found or inactive."},
                 status=status.HTTP_404_NOT_FOUND,
             )
 
-        # -------------------------------------------------
-        # Get user's scanner configuration
-        # -------------------------------------------------
+        # Get scanner configuration
+        # Get the dedicated ZAP Proxy configuration.
+        zap_configuration = ZAPProxyConfiguration.objects.filter(
+            user=request.user
+        ).first()
 
-        configuration = (
-            ScannerConfiguration.objects.filter(
-                user=request.user
-            ).first()
+        zap_api_key = (
+            zap_configuration.api_key.strip()
+            if zap_configuration and zap_configuration.api_key
+            else ""
         )
 
-        zap_api_key = ""
-
-        if configuration:
-            zap_api_key = (
-                configuration.zap_api_key.strip()
-            )
-
-        # -------------------------------------------------
-        # Create scan record
-        # -------------------------------------------------
-
+        # Create scan
         scan = Scan.objects.create(
             target=target,
             status="running",
         )
 
-        # -------------------------------------------------
-        # Run assessment
-        # -------------------------------------------------
-
         try:
-
             result = run_scan(
                 target.name,
                 zap_api_key=zap_api_key,
             )
 
-            scan.result = result
-
-            scan.status = result.get(
-                "status",
-                "completed",
-            )
-
+            scan.result = result or {}
             scan.error_message = ""
 
-            scan.completed_at = (
-                timezone.now()
-            )
+            # Scanner completion does NOT mean the report is ready.
+            # Keep running until AI analysis succeeds.
+            scan.status = "running"
 
             scan.save(
                 update_fields=[
                     "result",
                     "status",
                     "error_message",
-                    "completed_at",
                 ]
             )
 
         except Exception as exc:
-
-            scan.status = "failed"
-
-            scan.error_message = str(
-                exc
-            )
-
-            scan.completed_at = (
-                timezone.now()
-            )
+            scan.status = "Error"
+            scan.error_message = str(exc)
+            scan.completed_at = timezone.now()
 
             scan.save(
                 update_fields=[
@@ -549,13 +477,7 @@ class ScanListCreateView(
                 ]
             )
 
-        # -------------------------------------------------
-        # Return scan
-        # -------------------------------------------------
-
-        serializer = self.get_serializer(
-            scan
-        )
+        serializer = self.get_serializer(scan)
 
         return Response(
             serializer.data,
@@ -563,43 +485,67 @@ class ScanListCreateView(
         )
 
 
-class ScanDetailView(
-    generics.RetrieveDestroyAPIView
-):
-    serializer_class = ScanSerializer
+# ============================================================
+# SCAN DETAIL
+# ============================================================
 
-    permission_classes = [
-        IsAuthenticated
-    ]
+class ScanDetailView(generics.RetrieveDestroyAPIView):
+    serializer_class = ScanSerializer
+    permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
         return Scan.objects.filter(
             target__created_by=self.request.user
-        )
+        ).select_related("target")
 
+
+# ============================================================
+# AI ANALYSIS
+# ============================================================
 
 class ScanAIAnalysisView(APIView):
     permission_classes = [IsAuthenticated]
 
-    # ============================================================
-    # GET - Return saved AI analysis
-    # ============================================================
+    # --------------------------------------------------------
+    # Internal helper: mark scan as Error
+    # --------------------------------------------------------
+
+    def mark_scan_error(self, scan, message):
+        scan.status = "Error"
+        scan.error_message = str(message)
+        scan.completed_at = timezone.now()
+
+        scan.save(
+            update_fields=[
+                "status",
+                "error_message",
+                "completed_at",
+            ]
+        )
+
+    # --------------------------------------------------------
+    # GET: Return saved analysis only
+    # --------------------------------------------------------
 
     def get(self, request, pk):
-
         scan = get_object_or_404(
-            Scan,
+            Scan.objects.select_related("target"),
             pk=pk,
             target__created_by=request.user,
         )
 
-        if not scan.ai_analysis:
+        if (
+            scan.status != "completed"
+            or not isinstance(scan.ai_analysis, dict)
+            or not scan.ai_analysis
+        ):
             return Response(
                 {
                     "detail": (
-                        "AI analysis is not available "
-                        "for this scan."
-                    )
+                        "AI analysis is not available for this scan."
+                    ),
+                    "status": scan.status,
+                    "scan_id": scan.id,
                 },
                 status=status.HTTP_404_NOT_FOUND,
             )
@@ -613,11 +559,7 @@ class ScanAIAnalysisView(APIView):
                 "status": scan.status,
                 "created_at": scan.created_at,
                 "completed_at": scan.completed_at,
-                "provider": (
-                    scan.ai_analysis.get("provider")
-                    if isinstance(scan.ai_analysis, dict)
-                    else None
-                ),
+                "provider": scan.ai_analysis.get("provider"),
                 "analysis": scan.ai_analysis,
                 "ai_analysis": scan.ai_analysis,
                 "result": scan.result or {},
@@ -625,108 +567,111 @@ class ScanAIAnalysisView(APIView):
             status=status.HTTP_200_OK,
         )
 
-    # ============================================================
-    # POST - Run AI analysis
-    # ============================================================
+    # --------------------------------------------------------
+    # POST: Run AI analysis and deliver reports
+    # --------------------------------------------------------
 
     def post(self, request, pk):
-
         scan = get_object_or_404(
-            Scan,
+            Scan.objects.select_related("target"),
             pk=pk,
             target__created_by=request.user,
         )
 
-        # ----------------------------------------------------
-        # Provider selected by user
-        # ----------------------------------------------------
-
-        provider = (
-            request.data.get("provider", "")
-            .strip()
-            .lower()
-        )
-
-        if provider not in [
-            "openai",
-            "gemini",
-        ]:
+        # If a valid report already exists, do not analyse again.
+        if (
+            scan.status == "completed"
+            and isinstance(scan.ai_analysis, dict)
+            and scan.ai_analysis
+        ):
             return Response(
                 {
-                    "detail": (
-                        "Please select either "
-                        "OpenAI or Gemini."
-                    )
+                    "id": scan.id,
+                    "scan_id": scan.id,
+                    "provider": scan.ai_analysis.get("provider"),
+                    "analysis": scan.ai_analysis,
+                    "ai_analysis": scan.ai_analysis,
+                    "target_name": scan.target.name,
+                    "target": scan.target.name,
+                    "result": scan.result or {},
+                    "status": scan.status,
+                    "delivery": {
+                        "telegram": "not_sent",
+                        "email": "not_sent",
+                    },
+                    "detail": "Saved AI analysis returned.",
+                },
+                status=status.HTTP_200_OK,
+            )
+
+        # Selected provider
+        provider = (
+            request.data.get("provider") or ""
+        ).strip().lower()
+
+        if provider not in ("openai", "gemini"):
+            return Response(
+                {
+                    "detail": "Please select either OpenAI or Gemini."
                 },
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        # ----------------------------------------------------
-        # Get selected provider configuration
-        # ----------------------------------------------------
-
-        configuration = (
-            AIConfiguration.objects
-            .filter(
-                user=request.user,
-                provider=provider,
-                enabled=True,
-            )
-            .first()
-        )
+        # Provider configuration
+        configuration = AIConfiguration.objects.filter(
+            user=request.user,
+            provider=provider,
+            enabled=True,
+        ).first()
 
         if not configuration:
+            message = (
+                f"No enabled {provider} configuration found. "
+                "Please configure it first."
+            )
+            self.mark_scan_error(scan, message)
+
             return Response(
                 {
-                    "detail": (
-                        f"No enabled {provider} "
-                        "configuration found. "
-                        "Please configure it first."
-                    )
+                    "detail": message,
+                    "status": scan.status,
                 },
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        # ----------------------------------------------------
-        # API key
-        # ----------------------------------------------------
-
-        api_key = (
-            configuration.api_key or ""
-        ).strip()
+        api_key = (configuration.api_key or "").strip()
 
         if not api_key:
+            message = (
+                f"{provider.title()} API key is not configured."
+            )
+            self.mark_scan_error(scan, message)
+
             return Response(
                 {
-                    "detail": (
-                        f"{provider.title()} API key "
-                        "is not configured."
-                    )
+                    "detail": message,
+                    "status": scan.status,
                 },
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        # ----------------------------------------------------
-        # Scan result check
-        # ----------------------------------------------------
-
+        # Scanner output must exist
         if not scan.result:
+            message = (
+                "Scanner result is empty. Please complete the scan first."
+            )
+            self.mark_scan_error(scan, message)
+
             return Response(
                 {
-                    "detail": (
-                        "Scanner result is empty. "
-                        "Please complete the scan first."
-                    )
+                    "detail": message,
+                    "status": scan.status,
                 },
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        # ----------------------------------------------------
         # AI analysis
-        # ----------------------------------------------------
-
         try:
-
             analysis = analyze_with_provider(
                 provider=provider,
                 api_key=api_key,
@@ -734,59 +679,91 @@ class ScanAIAnalysisView(APIView):
                 scan_result=scan.result,
             )
 
-            # ------------------------------------------------
-            # Save result
-            # ------------------------------------------------
+            # Validate the returned report
+            if not isinstance(analysis, dict) or not analysis:
+                message = "AI analysis is not available for this scan."
+                self.mark_scan_error(scan, message)
 
+                return Response(
+                    {
+                        "detail": message,
+                        "status": scan.status,
+                    },
+                    status=status.HTTP_502_BAD_GATEWAY,
+                )
 
+            # Save report and mark completed
             scan.ai_analysis = analysis
-            scan.save(update_fields=["ai_analysis"])
+            scan.status = "completed"
+            scan.error_message = ""
+            scan.completed_at = timezone.now()
 
-# Automatically deliver reports after AI analysis is saved.
-            delivery = auto_send_scan_reports(
-    scan=scan,
-    user=request.user,
-)
-
-            return Response(
-    {
-        "id": scan.id,
-        "scan_id": scan.id,
-        "provider": provider,
-        "analysis": analysis,
-        "ai_analysis": analysis,
-        "target_name": scan.target.name,
-        "target": scan.target.name,
-        "result": scan.result or {},
-        "delivery": delivery,
-    },
-    status=status.HTTP_200_OK,
-
+            scan.save(
+                update_fields=[
+                    "ai_analysis",
+                    "status",
+                    "error_message",
+                    "completed_at",
+                ]
             )
 
         except AIProviderError as exc:
+            message = f"AI analysis failed: {exc}"
+            self.mark_scan_error(scan, message)
 
             return Response(
                 {
-                    "detail": (
-                        f"AI analysis failed: {str(exc)}"
-                    )
+                    "detail": message,
+                    "status": scan.status,
                 },
                 status=status.HTTP_502_BAD_GATEWAY,
             )
 
         except Exception as exc:
+            message = f"AI analysis failed: {exc}"
+            self.mark_scan_error(scan, message)
 
             return Response(
                 {
-                    "detail": (
-                        f"AI analysis failed: {str(exc)}"
-                    )
+                    "detail": message,
+                    "status": scan.status,
                 },
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR,
             )
-    
 
+        # Auto-send after the report has been saved.
+        # Delivery failure must not change completed status.
+        try:
+            delivery = auto_send_scan_reports(
+                scan=scan,
+                user=request.user,
+            )
+        except Exception as exc:
+            print(
+                f"Report auto-delivery failed for scan "
+                f"{scan.id}: {exc}"
+            )
+            delivery = {
+                "telegram": "failed",
+                "email": "failed",
+            }
+
+        return Response(
+            {
+                "id": scan.id,
+                "scan_id": scan.id,
+                "provider": provider,
+                "analysis": scan.ai_analysis,
+                "ai_analysis": scan.ai_analysis,
+                "target_name": scan.target.name,
+                "target": scan.target.name,
+                "result": scan.result or {},
+                "status": scan.status,
+                "completed_at": scan.completed_at,
+                "delivery": delivery,
+            },
+            status=status.HTTP_200_OK,
+        )
 class ExcelReportView(
     APIView
 ):
@@ -1341,3 +1318,17 @@ def auto_send_scan_reports(scan, user):
             )
 
     return delivery
+
+class ZAPProxyConfigurationView(
+    generics.RetrieveUpdateAPIView
+):
+    serializer_class = ZAPProxyConfigurationSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_object(self):
+        configuration, _ = (
+            ZAPProxyConfiguration.objects.get_or_create(
+                user=self.request.user
+            )
+        )
+        return configuration

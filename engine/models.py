@@ -103,32 +103,6 @@ class AIConfiguration(models.Model):
     def __str__(self):
         return f"{self.user.username} - {self.provider}"
 
-class ScannerConfiguration(models.Model):
-
-    user = models.OneToOneField(
-        settings.AUTH_USER_MODEL,
-        on_delete=models.CASCADE,
-        related_name="scanner_configuration",
-    )
-
-    zap_api_key = models.TextField(
-        blank=True,
-        default=""
-    )
-
-    created_at = models.DateTimeField(
-        auto_now_add=True
-    )
-
-    updated_at = models.DateTimeField(
-        auto_now=True
-    )
-
-    def __str__(self):
-        return (
-            f"{self.user.username} - "
-            "Scanner Configuration"
-        )
 
 
 # =========================================================
@@ -138,12 +112,10 @@ class ScannerConfiguration(models.Model):
 class Scan(models.Model):
 
     STATUS_CHOICES = [
-        ("pending", "Pending"),
-        ("running", "Running"),
-        ("completed", "Completed"),
-        ("completed_with_errors", "Completed With Errors"),
-        ("failed", "Failed"),
-    ]
+    ("running", "Running"),
+    ("completed", "Completed"),
+    ("Error", "Error"),
+]
 
     target = models.ForeignKey(
         Target,
@@ -152,10 +124,10 @@ class Scan(models.Model):
     )
 
     status = models.CharField(
-        max_length=30,
-        choices=STATUS_CHOICES,
-        default="pending"
-    )
+    max_length=30,
+    choices=STATUS_CHOICES,
+    default="running",
+)
 
     # Raw scanner result
     result = models.JSONField(
@@ -299,3 +271,16 @@ class EmailConfiguration(models.Model):
 
     def __str__(self):
         return f"{self.user.username} - Email"
+
+class ZAPProxyConfiguration(models.Model):
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="zap_proxy_configuration",
+    )
+    api_key = models.TextField(blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f"{self.user.username} - ZAP Proxy"

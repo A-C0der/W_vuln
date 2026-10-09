@@ -1,48 +1,16 @@
 from rest_framework import serializers
 
 from .models import Target, AIConfiguration
-from .models import ScannerConfiguration
+from .models import ZAPProxyConfiguration
 from .models import Scan
 from .models import (
     TelegramConfiguration,
     EmailConfiguration,
+    ZAPProxyConfiguration,
+    
 )
 
-class ScannerConfigurationSerializer(
-    serializers.ModelSerializer
-):
-    has_zap_api_key = serializers.SerializerMethodField()
 
-    class Meta:
-        model = ScannerConfiguration
-
-        fields = [
-            "id",
-            "has_zap_api_key",
-            "zap_api_key",
-            "created_at",
-            "updated_at",
-        ]
-
-        read_only_fields = [
-            "id",
-            "has_zap_api_key",
-            "created_at",
-            "updated_at",
-        ]
-
-        extra_kwargs = {
-            "zap_api_key": {
-                "write_only": True,
-                "required": False,
-            }
-        }
-
-    def get_has_zap_api_key(self, obj):
-        return bool(
-            obj.zap_api_key and
-            obj.zap_api_key.strip()
-        )
 class TargetSerializer(serializers.ModelSerializer):
 
     created_by = serializers.ReadOnlyField(
@@ -282,3 +250,33 @@ class EmailConfigurationSerializer(
             obj.password and
             obj.password.strip()
         )
+
+class ZAPProxyConfigurationSerializer(
+    serializers.ModelSerializer
+):
+    has_api_key = serializers.SerializerMethodField()
+
+    class Meta:
+        model = ZAPProxyConfiguration
+        fields = [
+            "id",
+            "api_key",
+            "has_api_key",
+            "created_at",
+            "updated_at",
+        ]
+        read_only_fields = [
+            "id",
+            "has_api_key",
+            "created_at",
+            "updated_at",
+        ]
+        extra_kwargs = {
+            "api_key": {
+                "write_only": True,
+                "required": False,
+            }
+        }
+
+    def get_has_api_key(self, obj):
+        return bool(obj.api_key and obj.api_key.strip())

@@ -90,6 +90,10 @@ function Sidebar() {
           label="AI Integration"
           path="/ai"
         />
+        <NavItem
+  label="ZAP Proxy"
+  path="/zap-proxy"
+/>
 
       </nav>
 

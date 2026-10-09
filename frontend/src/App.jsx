@@ -12,6 +12,7 @@ import AIIntegration from "./pages/AIIntegration";
 import VulnScan from "./pages/VulnScan";
 import Telegram from "./pages/Telegram";
 import Email from "./pages/Email";
+import ZAPProxy from "./pages/ZAPProxy";
 
 function App() {
   return (
@@ -88,6 +89,11 @@ function App() {
         <Route
   path="/telegram"
   element={<Telegram />}
+/>
+
+<Route
+  path="/zap-proxy"
+  element={<ZAPProxy />}
 />
 
 <Route

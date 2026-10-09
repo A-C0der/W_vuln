@@ -17,51 +17,46 @@ function ScanResult() {
     loadResult();
   }, [id]);
 
+  function ScanResult() {
+  const { id } = useParams();
+  const navigate = useNavigate();
+
+  const [report, setReport] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    loadResult();
+  }, [id]);
+  
+
   const loadResult = async () => {
     try {
       setLoading(true);
       setError("");
+      setReport(null);
 
-      // =====================================================
-      // ONLY LOAD EXISTING SCAN
-      // =====================================================
-      //
-      // IMPORTANT:
-      // We DO NOT call:
-      //
-      // POST /ai/analyze/<id>/
-      //
-      // because this is an existing scan result page.
-      //
-      // The AI analysis should already be saved in:
-      //
-      // scan.ai_analysis
-      //
-      // =====================================================
+      // Load the existing scan only.
+      // Do not call POST /ai/analyze/<id>/.
+      const response = await api.get(`/scans/${id}/`);
 
-      const response = await api.get(
-        `/scans/${id}/`
-      );
+      const scan = response.data;
 
-      console.log(
-        "========== EXISTING SCAN =========="
-      );
+      // A report is available only after AI analysis completes.
+      if (
+        scan.status !== "completed" ||
+        !scan.ai_analysis ||
+        typeof scan.ai_analysis !== "object" ||
+        Object.keys(scan.ai_analysis).length === 0
+      ) {
+        setError(
+          "AI analysis is not available for this scan."
+        );
+        return;
+      }
 
-      console.log(response.data);
-
-      console.log(
-        "========== EXISTING AI ANALYSIS =========="
-      );
-
-      console.log(
-        response.data?.ai_analysis
-      );
-
-      // =====================================================
-      // Use saved database result directly
-      // =====================================================
-
-      setReport(response.data);
+      // Keep the full scan object for SecurityReport.
+      setReport(scan);
 
     } catch (err) {
       console.error(
@@ -76,18 +71,14 @@ function ScanResult() {
 
       setError(
         err.response?.data?.detail ||
-          "Failed to load scan result."
+        "Failed to load scan result."
       );
 
     } finally {
       setLoading(false);
     }
+  }
   };
-
-  // =========================================================
-  // LOADING
-  // =========================================================
-
   if (loading) {
     return (
       <div className="min-h-screen bg-[#020617] text-white">

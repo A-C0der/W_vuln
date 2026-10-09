@@ -9,7 +9,6 @@ from rest_framework_simplejwt.views import (
 from .views import (
     TargetListCreateView,
     TargetDetailView,
-    ScannerConfigurationView,
     AIConfigurationListCreateView,
     AIConfigurationDetailView,
     AIModelsView,
@@ -23,6 +22,7 @@ from .views import (
     EmailConfigurationView,
     TelegramReportDeliveryView,
     TelegramConfigurationView,
+    ZAPProxyConfigurationView,
    
 )
 
@@ -30,12 +30,6 @@ from .views import (
 urlpatterns = [
 
     # Authentication
-
-    path(
-    "scanner/config/",
-    ScannerConfigurationView.as_view(),
-    name="scanner-config",
-),
 
     path(
         "login/",
@@ -127,11 +121,15 @@ urlpatterns = [
     TelegramConfigurationView.as_view(),
     name="telegram-config",
 ),
-
 path(
     "integrations/email/",
     EmailConfigurationView.as_view(),
     name="email-config",
+),
+path(
+    "integrations/zap-proxy/",
+    ZAPProxyConfigurationView.as_view(),
+    name="zap-proxy-configuration",
 ),
 
 path(
