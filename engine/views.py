@@ -738,26 +738,30 @@ class ScanAIAnalysisView(APIView):
             # Save result
             # ------------------------------------------------
 
-            scan.ai_analysis = analysis
 
-            scan.save(
-                update_fields=[
-                    "ai_analysis"
-                ]
-            )
+            scan.ai_analysis = analysis
+            scan.save(update_fields=["ai_analysis"])
+
+# Automatically deliver reports after AI analysis is saved.
+            delivery = auto_send_scan_reports(
+    scan=scan,
+    user=request.user,
+)
 
             return Response(
-                {
-                    "id": scan.id,
-                    "scan_id": scan.id,
-                    "provider": provider,
-                    "analysis": analysis,
-                    "ai_analysis": analysis,
-                    "target_name": scan.target.name,
-                    "target": scan.target.name,
-                    "result": scan.result or {},
-                },
-                status=status.HTTP_200_OK,
+    {
+        "id": scan.id,
+        "scan_id": scan.id,
+        "provider": provider,
+        "analysis": analysis,
+        "ai_analysis": analysis,
+        "target_name": scan.target.name,
+        "target": scan.target.name,
+        "result": scan.result or {},
+        "delivery": delivery,
+    },
+    status=status.HTTP_200_OK,
+
             )
 
         except AIProviderError as exc:
@@ -1237,3 +1241,103 @@ class EmailReportDeliveryView(APIView):
                 },
                 status=status.HTTP_502_BAD_GATEWAY,
             )
+
+
+
+def auto_send_scan_reports(scan, user):
+    """
+    Send the completed AI report through Telegram and Email
+    when each channel has auto_send enabled.
+    """
+    delivery = {
+        "telegram": "not_enabled",
+        "email": "not_enabled",
+    }
+
+    # --------------------------------------------------
+    # TELEGRAM AUTO-SEND
+    # --------------------------------------------------
+    telegram_config = TelegramConfiguration.objects.filter(
+        user=user,
+        enabled=True,
+        auto_send=True,
+    ).first()
+
+    if telegram_config:
+        try:
+            send_telegram_report(
+                scan=scan,
+                bot_token=telegram_config.bot_token,
+                chat_id=telegram_config.chat_id,
+            )
+            delivery["telegram"] = "sent"
+        except Exception as exc:
+            delivery["telegram"] = "failed"
+            print(
+                f"Telegram auto-send failed for scan "
+                f"{scan.id}: {exc}"
+            )
+
+    # --------------------------------------------------
+    # EMAIL AUTO-SEND
+    # --------------------------------------------------
+    email_config = EmailConfiguration.objects.filter(
+        user=user,
+        enabled=True,
+        auto_send=True,
+    ).first()
+
+    if email_config:
+        try:
+            if not email_config.recipients:
+                raise ValueError(
+                    "No email recipients configured."
+                )
+
+            word_file = build_word_report(scan.ai_analysis)
+            excel_file = build_excel_report(scan.ai_analysis)
+
+            send_email_report(
+                smtp_host=email_config.smtp_host,
+                smtp_port=email_config.smtp_port,
+                username=email_config.username,
+                password=email_config.password,
+                recipients=email_config.recipients,
+                subject=(
+                    f"Security Assessment Report - "
+                    f"{scan.target.name}"
+                ),
+                body=build_email_report(scan),
+                use_tls=email_config.use_tls,
+                attachments=[
+                    (
+                        f"{scan.target.name}-security-report.docx",
+                        word_file.getvalue(),
+                        (
+                            "application/"
+                            "vnd.openxmlformats-officedocument."
+                            "wordprocessingml.document"
+                        ),
+                    ),
+                    (
+                        f"{scan.target.name}-security-report.xlsx",
+                        excel_file.getvalue(),
+                        (
+                            "application/"
+                            "vnd.openxmlformats-officedocument."
+                            "spreadsheetml.sheet"
+                        ),
+                    ),
+                ],
+            )
+
+            delivery["email"] = "sent"
+
+        except Exception as exc:
+            delivery["email"] = "failed"
+            print(
+                f"Email auto-send failed for scan "
+                f"{scan.id}: {exc}"
+            )
+
+    return delivery
