@@ -46,7 +46,7 @@ def send_telegram_message(
         response = requests.post(
             url,
             json=payload,
-            timeout=600,
+            timeout=180,
         )
 
         data = response.json()
@@ -105,7 +105,7 @@ def send_telegram_document(
                     content_type,
                 )
             },
-            timeout=600,
+            timeout=180,
         )
 
         data = response.json()

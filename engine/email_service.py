@@ -86,7 +86,7 @@ def send_email_report(
         with smtplib.SMTP(
             smtp_host,
             smtp_port,
-            timeout=600,
+            timeout=180,
         ) as server:
 
             if use_tls:

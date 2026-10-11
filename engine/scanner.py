@@ -3,7 +3,7 @@ import subprocess
 import time
 
 from zapv2 import ZAPv2
-
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
 # =========================================================
 # Generic Command Runner
@@ -293,91 +293,79 @@ def run_zap(target, api_key):
 # Complete Vulnerability Assessment
 # =========================================================
 
-def run_scan(
-    target,
-    zap_api_key="",
-):
-    """
-    Run the vulnerability assessment.
 
-    Scanner order:
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
-    1. WhatWeb
-    2. Nmap
-    3. DNSenum
-    4. DIRB
-    5. WAFW00F
-    6. Nuclei
-    7. ZAP
-    8. Nikto
-    """
 
-    whatweb = run_whatweb(target)
+def run_scan(target, zap_api_key=""):
+    normalized_target = normalize_target(target)
 
-    nmap = run_nmap(target)
+    scanner_groups = [
+        {
+            "nikto": lambda: run_nikto(target),
+            "whatweb": lambda: run_whatweb(target),
+            "dnsenum": lambda: run_dnsenum(target),
+        },
+        {
+            "wafw00f": lambda: run_wafw00f(target),
+            "dirb": lambda: run_dirb(target),
+            "nuclei": lambda: run_nuclei(target),
+        },
+        {
+            "zap": lambda: run_zap(
+                normalized_target, zap_api_key
+            ),
+            "nmap": lambda: run_nmap(target),
+        },
+    ]
 
-    dnsenum = run_dnsenum(target)
+    results = {}
 
-    dirb = run_dirb(target)
+    for group in scanner_groups:
+        with ThreadPoolExecutor(
+            max_workers=len(group)
+        ) as executor:
+            futures = {
+                executor.submit(func): name
+                for name, func in group.items()
+            }
 
-    wafw00f = run_wafw00f(target)
+            for future in as_completed(futures):
+                name = futures[future]
 
-    nuclei = run_nuclei(target)
+                try:
+                    results[name] = future.result()
+                except Exception as exc:
+                    results[name] = {
+                        "status": "error",
+                        "output": "",
+                        "error": str(exc),
+                    }
 
-    zap = run_zap(
-        normalize_target(target),
-        zap_api_key,
-    )
+    # Preserve a predictable order in the final JSON.
+    scanner_order = [
+        "whatweb", "nmap", "dnsenum", "dirb",
+        "wafw00f", "nuclei", "zap", "nikto",
+    ]
 
-    nikto = run_nikto(target)
-
-    scanners = {
-        "whatweb": whatweb,
-        "nmap": nmap,
-        "dnsenum": dnsenum,
-        "dirb": dirb,
-        "wafw00f": wafw00f,
-        "nuclei": nuclei,
-        "zap": zap,
-        "nikto": nikto,
+    results = {
+        name: results[name]
+        for name in scanner_order
     }
 
-    failed = []
+    failed = [
+        name for name, result in results.items()
+        if result.get("status") == "error"
+    ]
 
-    for name, scanner_result in scanners.items():
-
-        if scanner_result.get(
-            "status"
-        ) == "error":
-            failed.append(name)
-
-    if failed:
-        overall_status = (
-            "completed_with_errors"
-        )
-    else:
-        overall_status = "completed"
+    # Skipped tools are not treated as scan failures.
+    overall_status = (
+        "completed_with_errors" if failed else "completed"
+    )
 
     return {
         "target": target,
-
         "status": overall_status,
-
-        "whatweb": whatweb,
-
-        "nmap": nmap,
-
-        "dnsenum": dnsenum,
-
-        "dirb": dirb,
-
-        "wafw00f": wafw00f,
-
-        "nuclei": nuclei,
-
-        "zap": zap,
-
-        "nikto": nikto,
-
+        **results,
         "errors": failed,
     }

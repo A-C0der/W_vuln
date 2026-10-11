@@ -97,38 +97,6 @@ function VulnScan() {
    * Save ZAP API key and start scan.
    */
 
-  const handleUseZap = async () => {
-
-    if (!zapApiKey.trim()) {
-      setError("Please enter the ZAP API key.");
-      return;
-    }
-
-    try {
-
-      setError("");
-
-      await api.patch(
-        "/scanner/config/",
-        {
-          zap_api_key: zapApiKey.trim(),
-        }
-      );
-
-      setShowZapModal(false);
-
-      await executeScan();
-
-    } catch (err) {
-
-      console.error(err);
-
-      setError(
-        err.response?.data?.detail ||
-          "Failed to save ZAP API key."
-      );
-    }
-  };
 
   /*
    * Skip ZAP.
@@ -460,67 +428,6 @@ function VulnScan() {
 
       </main>
 
-      {/* =====================================================
-          ZAP MODAL
-      ====================================================== */}
-
-      {showZapModal && (
-
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-6 backdrop-blur-sm">
-
-          <div className="w-full max-w-lg rounded-2xl border border-slate-700 bg-[#08101f] p-7 shadow-2xl">
-
-            <div className="mb-6">
-
-              <div className="text-xs font-semibold uppercase tracking-[0.2em] text-cyan-400">
-                OWASP ZAP
-              </div>
-
-              <h2 className="mt-2 text-xl font-bold text-white">
-                ZAP API Key
-              </h2>
-
-              <p className="mt-2 text-sm leading-6 text-slate-400">
-                Enter your ZAP API key to include ZAP Spider and Active Scan in this assessment, or skip ZAP.
-              </p>
-
-            </div>
-
-            <input
-              type="password"
-              value={zapApiKey}
-              onChange={(e) =>
-                setZapApiKey(
-                  e.target.value
-                )
-              }
-              placeholder="Enter ZAP API key"
-              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-4 py-3 text-sm text-white outline-none placeholder:text-slate-600 focus:border-cyan-500"
-            />
-
-            <div className="mt-6 flex justify-end gap-3">
-
-              <button
-                onClick={handleSkipZap}
-                className="rounded-lg border border-slate-700 bg-slate-900 px-5 py-3 text-sm font-semibold text-slate-300 transition hover:bg-slate-800"
-              >
-                Skip
-              </button>
-
-              <button
-                onClick={handleUseZap}
-                className="rounded-lg bg-cyan-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-cyan-500"
-              >
-                Use ZAP
-              </button>
-
-            </div>
-
-          </div>
-
-        </div>
-
-      )}
 
     </div>
   );
