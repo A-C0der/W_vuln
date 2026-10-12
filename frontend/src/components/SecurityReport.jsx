@@ -46,6 +46,30 @@ function formatFieldName(key) {
       char.toUpperCase()
     );
 }
+const SEVERITY_ORDER = {
+  critical: 1,
+  high: 2,
+  medium: 3,
+  low: 4,
+  informational: 5,
+  info: 5,
+};
+
+function sortFindingsBySeverity(findings) {
+  return [...findings].sort((a, b) => {
+    const severityA =
+      SEVERITY_ORDER[
+        String(a?.severity || "").toLowerCase()
+      ] ?? 99;
+
+    const severityB =
+      SEVERITY_ORDER[
+        String(b?.severity || "").toLowerCase()
+      ] ?? 99;
+
+    return severityA - severityB;
+  });
+}
 
 function severityClass(severity) {
   const value = String(
@@ -263,19 +287,14 @@ function SecurityReport({
           <div className="rounded-2xl border border-red-500/30 bg-red-500/10 p-8">
 
             <div className="text-lg font-semibold text-red-400">
-              Failed to Load Report
+              Failed to Vulnerability Analysis Assessment
             </div>
+
 
             <div className="mt-3 whitespace-pre-wrap text-sm text-slate-300">
-              {error}
+             Secuirty Assessment is not completed. Please Try New Assessment.
             </div>
 
-            <button
-              onClick={() => window.location.reload()}
-              className="mt-6 rounded-lg bg-red-500/20 px-4 py-2 text-sm font-semibold text-red-300 hover:bg-red-500/30"
-            >
-              Retry
-            </button>
 
           </div>
 
@@ -432,7 +451,7 @@ function SecurityReport({
       analysis.vulnerabilities;
 
   }
-
+  findings = sortFindingsBySeverity(findings);
   // ==========================================================
   // TARGET
   // ==========================================================
@@ -1049,9 +1068,6 @@ function SecurityReport({
                       Recommendation
                     </th>
 
-                    <th className="px-4 py-4 text-left text-xs uppercase text-slate-500">
-                      Status
-                    </th>
 
                   </tr>
 
@@ -1068,7 +1084,7 @@ function SecurityReport({
                         finding?.affected_path ||
                         finding?.url ||
                         finding?.path ||
-                        "N/A";
+                        "/*";
 
                       return (
                         <tr
@@ -1110,7 +1126,7 @@ function SecurityReport({
                             <div className="max-w-[260px] break-all font-mono text-xs text-cyan-400">
                               {displayValue(
                                 urlPath,
-                                "N/A"
+                                "/*"
                               )}
                             </div>
 
@@ -1153,16 +1169,6 @@ function SecurityReport({
 
                           </td>
 
-                          <td className="px-4 py-5">
-
-                            <span className="inline-flex rounded-full border border-cyan-500/30 bg-cyan-500/10 px-3 py-1 text-xs font-semibold text-cyan-400">
-                              {displayValue(
-                                finding?.status,
-                                "Open"
-                              )}
-                            </span>
-
-                          </td>
 
                         </tr>
                       );

@@ -97,6 +97,51 @@ def get_risk_level(analysis):
         "Informational",
     )
 
+def get_ip_address(analysis):
+    if not isinstance(analysis, dict):
+            return "IP Not Found"
+    
+    return safe_value(
+            analysis.get("ip")
+           
+        )
+
+def get_ports_info(analysis):
+    if not isinstance(analysis, dict):
+            return " "
+    
+    return safe_value(
+            analysis.get("port")
+           
+        )
+
+def get_server_info(analysis):
+    if not isinstance(analysis, dict):
+            return "Server not found "
+    
+    return safe_value(
+            analysis.get("server")
+           
+        )
+
+def get_tech_info(analysis):
+    if not isinstance(analysis, dict):
+            return "Not Detected"
+    
+    return safe_value(
+            analysis.get("language")
+           
+        )
+
+def get_firewall_info(analysis):
+    if not isinstance(analysis, dict):
+            return "Not Detected"
+    
+    return safe_value(
+            analysis.get("firewall")
+           
+        )
+
 
 def get_summary(analysis):
     """
@@ -560,7 +605,7 @@ def add_finding_detail(
         or finding.get(
             "url"
         )
-        or "N/A"
+        or "/*"
     )
 
     description = safe_value(
@@ -724,7 +769,7 @@ def build_word_report(
     """
     Generate a professional Word security assessment report.
     """
-
+ 
     if not isinstance(
         analysis,
         dict
@@ -748,14 +793,27 @@ def build_word_report(
         "Security Assessment",
     )
 
+
+    
+
     risk_level = get_risk_level(
         analysis
     )
+
+    ip_address = get_ip_address(analysis)
 
     summary = get_summary(
         analysis
     )
 
+    get_ports = get_ports_info(analysis)
+
+    get_server = get_server_info(analysis)
+
+
+    get_tech = get_tech_info(analysis)
+
+    get_firewall = get_firewall_info(analysis)
     provider = get_provider(
         analysis
     )
@@ -940,10 +998,6 @@ def build_word_report(
             "Automated Web Security Assessment",
         ),
         (
-            "AI Analysis Provider",
-            provider,
-        ),
-        (
             "Overall Risk",
             risk_level,
         ),
@@ -1082,8 +1136,7 @@ def build_word_report(
         level=1,
     )
 
-    technologies = target.get(
-        "technologies",
+    technologies = (get_tech,
         [],
     )
 
@@ -1095,10 +1148,8 @@ def build_word_report(
             str(technologies)
         ]
 
-    ports = target.get(
-        "ports",
-        [],
-    )
+    ports = get_ports
+    
 
     if not isinstance(
         ports,
@@ -1116,9 +1167,7 @@ def build_word_report(
         ):
             continue
 
-        port = item.get(
-            "port"
-        )
+        port = item
 
         protocol = item.get(
             "protocol",
@@ -1146,31 +1195,23 @@ def build_word_report(
         ),
         (
             "IP Address",
-            target.get(
-                "ip"
-            ),
+            ip_address,
         ),
         (
             "Ports / Services",
-            port_text,
+            get_ports,
         ),
         (
             "Server",
-            target.get(
-                "server"
-            ),
+           get_server,
         ),
         (
             "Technologies",
-            ", ".join(
-                technologies
-            ),
+                get_tech,
         ),
         (
             "Firewall",
-            target.get(
-                "firewall"
-            ),
+            get_firewall,
         ),
     ]
 
@@ -1420,6 +1461,12 @@ def build_excel_report(
         analysis
     )
 
+    ip_address = get_ip_address(analysis)
+    get_ports = get_ports_info(analysis)
+    get_server = get_server_info(analysis)
+    get_tech = get_tech_info(analysis)
+    get_firewall = get_firewall_info(analysis)
+
     # -----------------------------------------------------
     # TITLE
     # -----------------------------------------------------
@@ -1472,31 +1519,19 @@ def build_excel_report(
         "IP Address"
     )
 
-    sheet["B5"] = safe_value(
-        target.get(
-            "ip"
-        )
-    )
+    sheet["B5"] = ip_address
 
     sheet["A6"] = (
         "Server"
     )
 
-    sheet["B6"] = safe_value(
-        target.get(
-            "server"
-        )
-    )
+    sheet["B6"] = get_server
 
     sheet["A7"] = (
         "Firewall"
     )
 
-    sheet["B7"] = safe_value(
-        target.get(
-            "firewall"
-        )
-    )
+    sheet["B7"] = get_firewall
 
     technologies = target.get(
         "technologies",
@@ -1515,9 +1550,7 @@ def build_excel_report(
         "Technologies"
     )
 
-    sheet["B8"] = ", ".join(
-        technologies
-    ) or "N/A"
+    sheet["B8"] = get_tech or "N/A"
 
     for cell in [
         sheet["A3"],
@@ -1606,7 +1639,31 @@ def build_excel_report(
             dict,
         ):
             continue
-
+        url_excel = safe_value(
+                        finding.get(
+                            "url_path"
+                        )
+                        or finding.get(
+                            "affected_url"
+                        )
+                        or finding.get(
+                            "url"
+                        ) 
+                    )
+        if url_excel == "N/A":
+            url_excel="/*"
+        else:
+            safe_value(
+                        finding.get(
+                            "url_path"
+                        )
+                        or finding.get(
+                            "affected_url"
+                        )
+                        or finding.get(
+                            "url"
+                        ) 
+                    )
         values = [
             finding.get(
                 "no",
@@ -1634,17 +1691,7 @@ def build_excel_report(
                 "Open",
             ),
 
-            safe_value(
-                finding.get(
-                    "url_path"
-                )
-                or finding.get(
-                    "affected_url"
-                )
-                or finding.get(
-                    "url"
-                )
-            ),
+            url_excel,
 
             safe_value(
                 finding.get(

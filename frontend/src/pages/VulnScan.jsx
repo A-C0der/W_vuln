@@ -1,13 +1,10 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
 
 import api from "../services/api";
 import Sidebar from "../components/Sidebar";
 import SecurityReport from "../components/SecurityReport";
 
 function VulnScan() {
-  const navigate = useNavigate();
-
   const [targets, setTargets] = useState([]);
   const [selectedTarget, setSelectedTarget] = useState("");
 
@@ -19,245 +16,180 @@ function VulnScan() {
   const [aiAnalyzing, setAiAnalyzing] = useState(false);
 
   const [scanStep, setScanStep] = useState("");
-
   const [error, setError] = useState("");
 
   const [report, setReport] = useState(null);
 
-  const [showZapModal, setShowZapModal] = useState(false);
-  const [zapApiKey, setZapApiKey] = useState("");
+  // Prevent duplicate assessments
+  const [startingAssessment, setStartingAssessment] =
+    useState(false);
 
   useEffect(() => {
     loadTargets();
   }, []);
 
+  // =========================================================
+  // LOAD REGISTERED TARGETS
+  // =========================================================
+
   const loadTargets = async () => {
     try {
       setLoadingTargets(true);
+      setError("");
 
       const response = await api.get("/targets/");
 
-      setTargets(response.data || []);
+      const data = response.data;
 
+      // Support both array and paginated API responses
+      const targetList = Array.isArray(data)
+        ? data
+        : Array.isArray(data?.results)
+          ? data.results
+          : [];
+
+      setTargets(targetList);
     } catch (err) {
-      console.error(err);
+      console.error("Failed to load targets:", err);
 
       setError(
         err.response?.data?.detail ||
           "Failed to load targets."
       );
-
     } finally {
       setLoadingTargets(false);
     }
   };
 
-  /*
-   * Check ZAP configuration first.
-   */
+  // =========================================================
+  // START ASSESSMENT
+  // No ZAP configuration check or modal
+  // =========================================================
 
   const startAssessment = async () => {
+    if (startingAssessment) return;
 
     if (!selectedTarget) {
       setError("Please select a target.");
       return;
     }
 
-    try {
-      setError("");
-
-      const response = await api.get(
-        "/scanner/config/"
-      );
-
-      const hasZapApiKey =
-        response.data?.has_zap_api_key;
-
-      if (!hasZapApiKey) {
-        setShowZapModal(true);
-        return;
-      }
-
-      await executeScan();
-
-    } catch (err) {
-
-      console.error(err);
-
-      /*
-       * If scanner config cannot be loaded,
-       * still show the ZAP configuration modal.
-       */
-
-      setShowZapModal(true);
-    }
-  };
-
-  /*
-   * Save ZAP API key and start scan.
-   */
-
-
-  /*
-   * Skip ZAP.
-   *
-   * Since no ZAP key exists, scanner backend
-   * will return ZAP as skipped.
-   */
-
-  const handleSkipZap = async () => {
-
-    setShowZapModal(false);
-
-    setZapApiKey("");
-
-    await executeScan();
-  };
-
-  /*
-   * Main scan + AI flow.
-   */
-
-  const executeScan = async () => {
-
-    if (!selectedTarget) {
-      setError("Please select a target.");
-      return;
-    }
+    setStartingAssessment(true);
+    setError("");
+    setReport(null);
 
     try {
-
-      setError("");
-
-      setReport(null);
-
-      /*
-       * SCANNING
-       */
+      // -----------------------------------------------------
+      // STEP 1: SCANNING
+      // -----------------------------------------------------
 
       setScanning(true);
       setAiAnalyzing(false);
 
-      setScanStep(
-        "Initializing vulnerability scanners..."
-      );
+      setScanStep("Initializing vulnerability scanners...");
 
-      const scanResponse = await api.post(
-        "/scans/",
-        {
-          target: Number(selectedTarget),
-        }
-      );
+      const scanResponse = await api.post("/scans/", {
+        target: Number(selectedTarget),
+      });
 
       const scan = scanResponse.data;
 
       if (!scan?.id) {
-        throw new Error(
-          "Scan ID was not returned."
-        );
+        throw new Error("Scan ID was not returned by the server.");
       }
 
-      setScanStep(
-        "Running vulnerability assessment..."
-      );
+      // The backend scanner request is synchronous.
+      // When this request returns, scanning has finished.
 
-      /*
-       * Backend scanner is synchronous.
-       * When the request returns, scanning is finished.
-       */
-
+      setScanStep("Vulnerability assessment completed.");
       setScanning(false);
 
-      /*
-       * AI ANALYSIS
-       */
+      // -----------------------------------------------------
+      // STEP 2: AI ANALYSIS
+      // -----------------------------------------------------
 
       setAiAnalyzing(true);
 
-      setScanStep(
-        `Analyzing scan results with ${aiProvider === "gemini" ? "Gemini" : "OpenAI"}...`
-      );
+      const providerName =
+        aiProvider === "gemini" ? "Gemini" : "OpenAI";
 
-      await api.post(
-        `/ai/analyze/${scan.id}/`,
-        {
-          provider: aiProvider,
-        }
-      );
+      setScanStep(`Analyzing scan results with ${providerName}...`);
 
-      /*
-       * Fetch the final saved result.
-       *
-       * This is important:
-       * Result page always uses the latest
-       * AI analysis stored in database.
-       */
+      await api.post(`/ai/analyze/${scan.id}/`, {
+        provider: aiProvider,
+      });
+
+      // -----------------------------------------------------
+      // STEP 3: LOAD FINAL REPORT
+      // -----------------------------------------------------
+
+      setScanStep("Loading the final security report...");
 
       const finalResponse = await api.get(
         `/scans/${scan.id}/`
       );
 
       setReport(finalResponse.data);
-
-      setAiAnalyzing(false);
-
     } catch (err) {
-
-      console.error(
-        "Assessment failed:",
-        err
-      );
-
-      setScanning(false);
-      setAiAnalyzing(false);
+      console.error("Assessment failed:", err);
 
       setError(
         err.response?.data?.detail ||
+          err.response?.data?.error ||
           err.message ||
-          "Assessment failed."
+          "Assessment failed. Please try again."
       );
+    } finally {
+      setScanning(false);
+      setAiAnalyzing(false);
+      setStartingAssessment(false);
     }
   };
 
-  /*
-   * Result screen
-   */
+  // =========================================================
+  // BACK FROM REPORT
+  // =========================================================
+
+  const handleBack = () => {
+    setReport(null);
+    setError("");
+    setScanStep("");
+    setSelectedTarget("");
+  };
+
+  // =========================================================
+  // REPORT SCREEN
+  // =========================================================
 
   if (report) {
     return (
       <div className="min-h-screen bg-[#020617]">
-
         <Sidebar />
 
         <main className="ml-64">
-
           <SecurityReport
             report={report}
-            onBack={() => {
-              setReport(null);
-              setSelectedTarget("");
-            }}
+            onBack={handleBack}
           />
-
         </main>
-
       </div>
     );
   }
 
+  // =========================================================
+  // MAIN SCREEN
+  // =========================================================
+
   return (
     <div className="min-h-screen bg-[#020617] text-white">
-
       <Sidebar />
 
       <main className="ml-64 min-h-screen">
-
         <div className="mx-auto max-w-[1500px] p-8">
 
           {/* HEADER */}
 
           <div className="mb-8">
-
             <div className="text-xs font-semibold uppercase tracking-[0.2em] text-cyan-400">
               Vulnerability Assessment
             </div>
@@ -267,59 +199,49 @@ function VulnScan() {
             </h1>
 
             <p className="mt-2 text-sm text-slate-500">
-              Run an authorized vulnerability assessment against a registered target.
+              Run an authorized vulnerability assessment
+              against a registered target.
             </p>
-
           </div>
 
           {/* ERROR */}
 
           {error && (
-
-            <div className="mb-6 rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-400">
+            <div
+              role="alert"
+              className="mb-6 rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-400"
+            >
               {error}
             </div>
-
           )}
 
-          {/* ==================================================
-              SCANNING
-          =================================================== */}
+          {/* SCANNING */}
 
           {scanning && (
-
             <ProcessingScreen
               title="SCANNING"
               message={scanStep}
             />
-
           )}
 
-          {/* ==================================================
-              AI ANALYSIS
-          =================================================== */}
+          {/* AI ANALYSIS */}
 
           {aiAnalyzing && (
-
             <ProcessingScreen
               title="AI ANALYSIS"
               message={scanStep}
               ai
             />
-
           )}
 
-          {/* ==================================================
-              CONFIGURATION
-          =================================================== */}
+          {/* ASSESSMENT CONFIGURATION */}
 
           {!scanning &&
-            !aiAnalyzing && (
-
+            !aiAnalyzing &&
+            !report && (
               <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-7">
 
                 <div className="mb-6">
-
                   <h2 className="text-xl font-semibold">
                     Assessment Configuration
                   </h2>
@@ -327,116 +249,112 @@ function VulnScan() {
                   <p className="mt-1 text-sm text-slate-500">
                     Select a registered target and AI provider.
                   </p>
-
                 </div>
 
                 <div className="grid gap-6 md:grid-cols-2">
 
-                  {/* Target */}
+                  {/* TARGET */}
 
                   <div>
-
-                    <label className="mb-2 block text-sm font-medium text-slate-300">
+                    <label
+                      htmlFor="scan-target"
+                      className="mb-2 block text-sm font-medium text-slate-300"
+                    >
                       Target
                     </label>
 
                     <select
+                      id="scan-target"
                       value={selectedTarget}
                       onChange={(e) =>
-                        setSelectedTarget(
-                          e.target.value
-                        )
+                        setSelectedTarget(e.target.value)
                       }
-                      disabled={loadingTargets}
-                      className="w-full rounded-lg border border-slate-700 bg-slate-950 px-4 py-3 text-sm text-white outline-none transition focus:border-cyan-500"
+                      disabled={
+                        loadingTargets || startingAssessment
+                      }
+                      className="w-full rounded-lg border border-slate-700 bg-slate-950 px-4 py-3 text-sm text-white outline-none transition focus:border-cyan-500 disabled:opacity-50"
                     >
-
                       <option value="">
                         {loadingTargets
                           ? "Loading targets..."
-                          : "Select registered target"}
+                          : targets.length > 0
+                            ? "Select registered target"
+                            : "No registered targets found"}
                       </option>
 
-                      {targets.map(
-                        (target) => (
-                          <option
-                            key={target.id}
-                            value={target.id}
-                          >
-                            {target.name} (
-                            {target.target_type}
-                            )
-                          </option>
-                        )
-                      )}
-
+                      {targets.map((target) => (
+                        <option
+                          key={target.id}
+                          value={target.id}
+                        >
+                          {target.name} ({target.target_type})
+                        </option>
+                      ))}
                     </select>
 
+                    {!loadingTargets &&
+                      targets.length === 0 && (
+                        <p className="mt-2 text-xs text-amber-400">
+                          Register a target before starting
+                          an assessment.
+                        </p>
+                      )}
                   </div>
 
-                  {/* AI Provider */}
+                  {/* AI PROVIDER */}
 
                   <div>
-
-                    <label className="mb-2 block text-sm font-medium text-slate-300">
+                    <label
+                      htmlFor="ai-provider"
+                      className="mb-2 block text-sm font-medium text-slate-300"
+                    >
                       AI Provider
                     </label>
 
                     <select
+                      id="ai-provider"
                       value={aiProvider}
                       onChange={(e) =>
-                        setAiProvider(
-                          e.target.value
-                        )
+                        setAiProvider(e.target.value)
                       }
-                      className="w-full rounded-lg border border-slate-700 bg-slate-950 px-4 py-3 text-sm text-white outline-none transition focus:border-cyan-500"
+                      disabled={startingAssessment}
+                      className="w-full rounded-lg border border-slate-700 bg-slate-950 px-4 py-3 text-sm text-white outline-none transition focus:border-cyan-500 disabled:opacity-50"
                     >
-
-                      <option value="openai">
-                        OpenAI
-                      </option>
-
-                      <option value="gemini">
-                        Gemini
-                      </option>
-
+                      <option value="openai">OpenAI</option>
+                      <option value="gemini">Gemini</option>
                     </select>
-
                   </div>
-
                 </div>
 
-                <div className="mt-8 flex justify-end">
+                {/* START BUTTON */}
 
+                <div className="mt-8 flex justify-end">
                   <button
+                    type="button"
                     onClick={startAssessment}
                     disabled={
-                      !selectedTarget
+                      !selectedTarget ||
+                      loadingTargets ||
+                      startingAssessment
                     }
                     className="rounded-lg bg-cyan-600 px-7 py-3 text-sm font-semibold text-white transition hover:bg-cyan-500 disabled:cursor-not-allowed disabled:opacity-40"
                   >
-                    Start Assessment
+                    {startingAssessment
+                      ? "Assessment in progress..."
+                      : "Start Assessment"}
                   </button>
-
                 </div>
-
               </div>
-
             )}
-
         </div>
-
       </main>
-
-
     </div>
   );
 }
 
-
-/* =============================================================
-   PROCESSING SCREEN
-============================================================= */
+// =============================================================
+// PROCESSING SCREEN
+// =============================================================
 
 function ProcessingScreen({
   title,
@@ -445,11 +363,9 @@ function ProcessingScreen({
 }) {
   return (
     <div className="flex min-h-[650px] items-center justify-center">
-
       <div className="w-full max-w-3xl text-center">
 
         <div className="relative mx-auto mb-10 h-48 w-48">
-
           <div className="absolute inset-0 animate-ping rounded-full border border-cyan-500/20" />
 
           <div className="absolute inset-5 rounded-full border border-cyan-500/30" />
@@ -457,11 +373,14 @@ function ProcessingScreen({
           <div className="absolute inset-10 rounded-full border border-cyan-400/40" />
 
           <div className="absolute inset-[58px] flex items-center justify-center rounded-full bg-cyan-500/10">
-
-            <div className="h-12 w-12 animate-spin rounded-full border-4 border-slate-800 border-t-cyan-400" />
-
+            <div
+              className={`h-12 w-12 animate-spin rounded-full border-4 border-slate-800 ${
+                ai
+                  ? "border-t-purple-400"
+                  : "border-t-cyan-400"
+              }`}
+            />
           </div>
-
         </div>
 
         <div className="text-xs font-semibold tracking-[0.4em] text-cyan-400">
@@ -477,17 +396,13 @@ function ProcessingScreen({
         </p>
 
         <div className="mt-8 flex justify-center gap-2">
-
           <span className="h-2 w-2 animate-pulse rounded-full bg-cyan-400" />
 
           <span className="h-2 w-2 animate-pulse rounded-full bg-cyan-400 [animation-delay:200ms]" />
 
           <span className="h-2 w-2 animate-pulse rounded-full bg-cyan-400 [animation-delay:400ms]" />
-
         </div>
-
       </div>
-
     </div>
   );
 }

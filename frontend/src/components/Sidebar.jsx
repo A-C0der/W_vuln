@@ -62,12 +62,12 @@ function Sidebar() {
         />
 
         <NavItem
-          label="Scans"
+          label="Security Assessment"
           path="/scans"
         />
 
         <NavItem
-          label="History"
+          label="Assessment History"
           path="/history"
         />
 
