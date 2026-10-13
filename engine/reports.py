@@ -1,6 +1,6 @@
 from io import BytesIO
 from datetime import datetime
-
+from docx.shared import RGBColor
 from openpyxl import Workbook
 from openpyxl.styles import (
     Font,
@@ -23,7 +23,14 @@ from docx.enum.section import WD_SECTION
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 
+from io import BytesIO
+from collections import Counter
+import matplotlib.pyplot as plt
 
+from docx.shared import Inches, RGBColor
+from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.oxml import OxmlElement
+from docx.oxml.ns import qn
 # =========================================================
 # HELPERS
 # =========================================================
@@ -762,10 +769,427 @@ def add_finding_detail(
 # =========================================================
 # WORD REPORT
 # =========================================================
+# =========================================================
+# PROFESSIONAL REPORT HELPERS
+# =========================================================
+
+
+SEVERITY_ORDER = [
+    "Critical",
+    "High",
+    "Medium",
+    "Low",
+    "Informational",
+]
+
+
+def normalize_severity(value):
+    value = str(value or "").strip().lower()
+
+    mapping = {
+        "critical": "Critical",
+        "high": "High",
+        "medium": "Medium",
+        "moderate": "Medium",
+        "low": "Low",
+        "informational": "Informational",
+        "info": "Informational",
+    }
+
+    return mapping.get(value, "Informational")
+
+
+def sort_findings_by_severity(findings):
+    return sorted(
+        [item for item in findings if isinstance(item, dict)],
+        key=lambda item: SEVERITY_ORDER.index(
+            normalize_severity(item.get("severity"))
+        ),
+    )
+
+
+def get_normalized_severity_counts(findings):
+    counts = Counter(
+        normalize_severity(item.get("severity"))
+        for item in findings
+        if isinstance(item, dict)
+    )
+
+    return {
+        severity: counts.get(severity, 0)
+        for severity in SEVERITY_ORDER
+    }   
+
+def add_word_toc(document):
+    """Insert a Word TOC field; update it when opened in Word."""
+
+    paragraph = document.add_paragraph()
+    run = paragraph.add_run()
+
+    begin = OxmlElement("w:fldChar")
+    begin.set(qn("w:fldCharType"), "begin")
+    begin.set(qn("w:dirty"), "true")
+
+    instruction = OxmlElement("w:instrText")
+    instruction.set(qn("xml:space"), "preserve")
+    instruction.text = ' TOC \\o "1-3" \\h \\z \\u '
+
+    separate = OxmlElement("w:fldChar")
+    separate.set(qn("w:fldCharType"), "separate")
+
+    placeholder = OxmlElement("w:t")
+    placeholder.text = (
+        "Open this document in Microsoft Word, "
+        "then right-click here and select Update Field "
+        "to generate the Table of Contents."
+    )
+
+    end = OxmlElement("w:fldChar")
+    end.set(qn("w:fldCharType"), "end")
+
+    run._r.append(begin)
+    run._r.append(instruction)
+    run._r.append(separate)
+    run._r.append(placeholder)
+    run._r.append(end)
+
+
+
+def add_vulnerability_statistics(document, findings):
+    counts = get_normalized_severity_counts(findings)
+
+    add_heading(
+        document,
+        "Vulnerability Statistics",
+        level=2,
+    )
+
+    table = document.add_table(rows=2, cols=6)
+    table.style = "Table Grid"
+
+    headers = [
+        "Critical",
+        "High",
+        "Medium",
+        "Low",
+        "Informational",
+        "Total",
+    ]
+
+    colors = {
+        "Critical": "F8696B",
+        "High": "C65911",
+        "Medium": "BF9000",
+        "Low": "548235",
+        "Informational": "4472C4",
+        "Total": "17365D",
+    }
+
+    for column, severity in enumerate(headers):
+        header_cell = table.rows[0].cells[column]
+        value_cell = table.rows[1].cells[column]
+
+        header_cell.text = severity
+        value_cell.text = str(
+            sum(counts.values())
+            if severity == "Total"
+            else counts.get(severity, 0)
+        )
+
+        set_cell_shading(header_cell, colors[severity])
+
+        for cell in (header_cell, value_cell):
+            set_cell_margins(cell)
+
+        for run in header_cell.paragraphs[0].runs:
+            run.bold = True
+            run.font.color.rgb = RGBColor(255, 255, 255)
+
+        for run in value_cell.paragraphs[0].runs:
+            run.bold = True
+
+    document.add_paragraph("")
+
+
+def add_vulnerability_graphs(document, findings):
+    counts = get_normalized_severity_counts(findings)
+
+    add_heading(
+        document,
+        "Vulnerability Distribution",
+        level=7,
+    )
+
+    labels = [
+        severity for severity in SEVERITY_ORDER
+        if counts[severity] > 0
+    ]
+    values = [counts[label] for label in labels]
+
+    if not values:
+        document.add_paragraph(
+            "No vulnerability findings are available for graphing."
+        )
+        return
+
+    chart_colors = {
+        "Critical": "#E53935",
+        "High": "#F57C00",
+        "Medium": "#FBC02D",
+        "Low": "#43A047",
+        "Informational": "#1976D2",
+    }
+
+    colors = [chart_colors[label] for label in labels]
+
+    # Bar chart
+    figure, axis = plt.subplots(figsize=(8, 4.2))
+
+    bars = axis.bar(
+        labels,
+        values,
+        color=colors,
+        edgecolor="white",
+    )
+
+    axis.set_title("Findings by Severity", fontweight="bold")
+    axis.set_ylabel("Number of Findings")
+    axis.grid(axis="y", linestyle="--", alpha=0.25)
+    axis.set_axisbelow(True)
+
+    axis.bar_label(bars, padding=3)
+    axis.set_ylim(0, max(values) + max(1, max(values) * 0.2))
+
+    figure.tight_layout()
+
+    image_buffer = BytesIO()
+    figure.savefig(
+        image_buffer,
+        format="png",
+        dpi=180,
+        bbox_inches="tight",
+    )
+    plt.close(figure)
+
+    image_buffer.seek(0)
+
+    paragraph = document.add_paragraph()
+    paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    paragraph.add_run().add_picture(
+        image_buffer,
+        width=Inches(6.0),
+    )
+
+    # Pie chart
+    if sum(values) > 0 and len(values) > 1:
+        figure, axis = plt.subplots(figsize=(7, 4.5))
+
+        axis.pie(
+            values,
+            labels=labels,
+            colors=colors,
+            autopct="%1.1f%%",
+            startangle=90,
+            wedgeprops={"edgecolor": "white", "linewidth": 1.5},
+        )
+
+        axis.set_title(
+            "Severity Distribution (%)",
+            fontweight="bold",
+        )
+
+        figure.tight_layout()
+
+        image_buffer = BytesIO()
+        figure.savefig(
+            image_buffer,
+            format="png",
+            dpi=180,
+            bbox_inches="tight",
+        )
+        plt.close(figure)
+
+        image_buffer.seek(0)
+
+        paragraph = document.add_paragraph()
+        paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        paragraph.add_run().add_picture(
+            image_buffer,
+            width=Inches(5.3),
+        )
+
+    document.add_paragraph("")
+def add_document_control(document):
+    """Add revision history and confidentiality statement."""
+
+    add_heading(
+        document,
+        "Document Control",
+        level=1,
+    )
+
+    add_heading(
+        document,
+        "Revision History",
+        level=2,
+    )
+
+    table = document.add_table(
+        rows=1,
+        cols=3,
+    )
+    table.style = "Table Grid"
+
+    headers = ["Date", "Author", "Notes"]
+
+    for index, value in enumerate(headers):
+        cell = table.rows[0].cells[index]
+        cell.text = value
+        set_cell_shading(cell, "1F2937")
+
+        for run in cell.paragraphs[0].runs:
+            run.bold = True
+            run.font.color.rgb = (
+                __import__("docx").shared.RGBColor(
+                    255, 255, 255
+                )
+            )
+
+    set_repeat_table_header(table.rows[0])
+
+    rows = [
+        (
+            datetime.now().strftime("%d %B %Y"),
+            "W-VULN",
+            "Initial generated security assessment report.",
+        ),
+        (
+            datetime.now().strftime("%d %B %Y"),
+            "AI-assisted analysis",
+            "Findings, severity classification, impact, and "
+            "recommendations were generated or assisted by "
+            "the configured AI provider using available "
+            "scanner evidence. Results require human validation.",
+        ),
+    ]
+
+    for values in rows:
+        cells = table.add_row().cells
+
+        for index, value in enumerate(values):
+            cells[index].text = value
+            set_cell_margins(cells[index])
+
+    add_heading(
+        document,
+        "Confidentiality Statement",
+        level=2,
+    )
+
+    document.add_paragraph(
+        "This document contains security assessment information "
+        "that may expose weaknesses in the assessed environment. "
+        "It is intended only for authorized stakeholders. "
+        "Do not disclose, distribute, or reproduce this report "
+        "without appropriate authorization. Store and transmit "
+        "the report using the organization's approved security "
+        "procedures."
+    )
+
+
+def add_risk_rating_methodology(document):
+    """Explain severity ratings without inventing CVSS scores."""
+
+    add_heading(
+        document,
+        "Risk Rating Methodology",
+        level=1,
+    )
+
+    document.add_paragraph(
+        "Severity labels in this report are based on the available "
+        "scanner evidence and AI-assisted assessment. They provide "
+        "a prioritization guide and are not a substitute for a "
+        "validated CVSS score or a formal business-risk assessment."
+    )
+
+    rows = [
+        (
+            "Critical",
+            "Potentially severe compromise or major impact. "
+            "Validate urgently and prioritize immediate mitigation.",
+        ),
+        (
+            "High",
+            "Significant security exposure. Prioritize remediation "
+            "and verify the affected system and conditions.",
+        ),
+        (
+            "Medium",
+            "Meaningful security weakness that should be addressed "
+            "according to exposure and business context.",
+        ),
+        (
+            "Low",
+            "Lower-impact weakness or hardening opportunity. "
+            "Address through planned remediation.",
+        ),
+        (
+            "Informational",
+            "Observation that may help understand or improve the "
+            "security posture; it is not necessarily a vulnerability.",
+        ),
+    ]
+
+    add_info_table(document, rows)
+
+    document.add_paragraph(
+        "Prioritization should consider exploitability, exposure, "
+        "asset criticality, potential impact, compensating controls, "
+        "and organizational risk tolerance. Automated results "
+        "should be manually validated before final risk acceptance."
+    )
+
+
+def add_excel_table_header(sheet, row_number, headers):
+    """Apply consistent formatting to an Excel table header."""
+
+    for column, header in enumerate(headers, start=1):
+        cell = sheet.cell(
+            row=row_number,
+            column=column,
+            value=header,
+        )
+
+        cell.font = Font(
+            bold=True,
+            color="FFFFFF",
+        )
+
+        cell.fill = __import__(
+            "openpyxl"
+        ).styles.PatternFill(
+            fill_type="solid",
+            fgColor="1F2937",
+        )
+
+        cell.alignment = Alignment(
+            horizontal="center",
+            vertical="center",
+            wrap_text=True,
+        )
+
+        cell.border = Border(
+            left=Side(style="thin"),
+            right=Side(style="thin"),
+            top=Side(style="thin"),
+            bottom=Side(style="thin"),
+        )
 
 def build_word_report(
     analysis
 ):
+    
     """
     Generate a professional Word security assessment report.
     """
@@ -1069,6 +1493,184 @@ def build_word_report(
 
     document.add_page_break()
 
+
+    # -----------------------------------------------------
+    # DOCUMENT CONTROL
+    # -----------------------------------------------------
+
+    add_heading(
+        document,
+        "Document Control",
+        level=1,
+    )
+
+    add_heading(
+        document,
+        "Confidentiality Statement",
+        level=2,
+    )
+
+    document.add_paragraph(
+        "This document contains confidential security assessment "
+        "information relating to the identified target. It is "
+        "intended only for authorized personnel and approved "
+        "stakeholders. The report must be stored securely and "
+        "must not be distributed to unauthorized parties. "
+        "Technical findings should be validated before remediation "
+        "or risk-acceptance decisions are finalized."
+    )
+
+    add_heading(
+        document,
+        "Revision History",
+        level=2,
+    )
+
+    revision_table = document.add_table(
+        rows=1,
+        cols=3,
+    )
+    revision_table.style = "Table Grid"
+    revision_table.alignment = WD_TABLE_ALIGNMENT.CENTER
+
+    revision_headers = ["Date", "Author", "Notes"]
+
+    for index, header_text in enumerate(revision_headers):
+        cell = revision_table.rows[0].cells[index]
+        cell.text = header_text
+        set_cell_shading(cell, "17365D")
+
+        for run in cell.paragraphs[0].runs:
+            run.bold = True
+            run.font.color.rgb = RGBColor(255, 255, 255)
+
+    revision_entries = [
+        (
+            report_date,
+            "W-Vuln AI-Assisted Assessment",
+            "Initial report generated from available scanner evidence "
+            "and AI-assisted analysis.",
+        ),
+    ]
+
+    for date_value, author, notes_text in revision_entries:
+        cells = revision_table.add_row().cells
+        cells[0].text = date_value
+        cells[1].text = author
+        cells[2].text = notes_text
+
+        for cell in cells:
+            set_cell_margins(cell)
+
+    document.add_paragraph("")
+
+    # -----------------------------------------------------
+    # TABLE OF CONTENTS
+    # -----------------------------------------------------
+
+    add_heading(
+        document,
+        "Table of Contents",
+        level=1,
+    )
+
+    toc_paragraph = document.add_paragraph()
+    toc_run = toc_paragraph.add_run()
+
+    fld_char_begin = OxmlElement("w:fldChar")
+    fld_char_begin.set(qn("w:fldCharType"), "begin")
+
+    instruction = OxmlElement("w:instrText")
+    instruction.set(qn("xml:space"), "preserve")
+    instruction.text = ' TOC \\o "1-3" \\h \\z \\u '
+
+    fld_char_separate = OxmlElement("w:fldChar")
+    fld_char_separate.set(qn("w:fldCharType"), "separate")
+
+    placeholder = OxmlElement("w:t")
+    placeholder.text = (
+        "Open this document in Microsoft Word, "
+        "right-click here, and select Update Field "
+        "to generate the table of contents."
+    )
+
+    fld_char_end = OxmlElement("w:fldChar")
+    fld_char_end.set(qn("w:fldCharType"), "end")
+
+    toc_run._r.append(fld_char_begin)
+    toc_run._r.append(instruction)
+    toc_run._r.append(fld_char_separate)
+    toc_run._r.append(placeholder)
+    toc_run._r.append(fld_char_end)
+
+    document.add_page_break()
+
+    # -----------------------------------------------------
+    # RISK RATING METHODOLOGY
+    # -----------------------------------------------------
+
+    add_heading(
+        document,
+        "Risk Rating Methodology",
+        level=1,
+    )
+
+    document.add_paragraph(
+        "Findings are grouped according to the severity assigned "
+        "by the available scanner evidence and AI-assisted analysis. "
+        "Severity should be considered alongside exploitability, "
+        "potential impact, target exposure, and business context. "
+        "AI-generated classifications are recommendations and "
+        "should be reviewed by an authorized security professional."
+    )
+
+    methodology_table = document.add_table(
+        rows=1,
+        cols=2,
+    )
+    methodology_table.style = "Table Grid"
+
+    methodology_headers = ["Severity", "Interpretation"]
+
+    for index, header_text in enumerate(methodology_headers):
+        cell = methodology_table.rows[0].cells[index]
+        cell.text = header_text
+        set_cell_shading(cell, "17365D")
+
+        for run in cell.paragraphs[0].runs:
+            run.bold = True
+            run.font.color.rgb = RGBColor(255, 255, 255)
+
+    methodology_rows = [
+        (
+            "Critical",
+            "Potential for severe compromise; prioritize immediate review.",
+        ),
+        (
+            "High",
+            "Significant security exposure requiring urgent remediation.",
+        ),
+        (
+            "Medium",
+            "Meaningful weakness requiring planned remediation.",
+        ),
+        (
+            "Low",
+            "Lower-impact weakness to address through routine remediation.",
+        ),
+        (
+            "Informational",
+            "Security observation or hardening recommendation; not necessarily a vulnerability.",
+        ),
+    ]
+
+    for severity, interpretation in methodology_rows:
+        cells = methodology_table.add_row().cells
+        cells[0].text = severity
+        cells[1].text = interpretation
+
+    document.add_paragraph("")
+
     # -----------------------------------------------------
     # 1. EXECUTIVE SUMMARY
     # -----------------------------------------------------
@@ -1130,89 +1732,55 @@ def build_word_report(
     # 3. TARGET INFORMATION
     # -----------------------------------------------------
 
+    add_vulnerability_statistics(document, findings)
+    add_vulnerability_graphs(document, findings)
+    # -----------------------------------------------------
+    # 3. TARGET INFORMATION
+    # -----------------------------------------------------
+
     add_heading(
         document,
         "3. Target Information",
         level=1,
     )
 
-    technologies = (get_tech,
-        [],
-    )
-
-    if not isinstance(
-        technologies,
-        list,
-    ):
-        technologies = [
-            str(technologies)
-        ]
-
-    ports = get_ports
-    
-
-    if not isinstance(
-        ports,
-        list,
-    ):
-        ports = []
+    technologies = get_tech if isinstance(get_tech, list) else []
+    ports = get_ports if isinstance(get_ports, list) else []
 
     port_items = []
 
     for item in ports:
-
-        if not isinstance(
-            item,
-            dict,
-        ):
+        if not isinstance(item, dict):
             continue
 
-        port = item
-
-        protocol = item.get(
-            "protocol",
-            "tcp",
-        )
-
-        service = item.get(
-            "service",
-            "unknown",
-        )
+        port = item.get("port", item.get("number", ""))
+        protocol = item.get("protocol", "tcp")
+        service = item.get("service", "unknown")
 
         if port:
             port_items.append(
                 f"{port}/{protocol} - {service}"
             )
 
-    port_text = ", ".join(
-        port_items
+    port_text = (
+        ", ".join(port_items)
+        if port_items
+        else "Not available"
+    )
+
+    technology_text = (
+        ", ".join(str(item) for item in technologies)
+        if technologies
+        else "Not available"
     )
 
     target_information = [
-        (
-            "Target",
-            target_name,
-        ),
-        (
-            "IP Address",
-            ip_address,
-        ),
-        (
-            "Ports / Services",
-            get_ports,
-        ),
-        (
-            "Server",
-           get_server,
-        ),
-        (
-            "Technologies",
-                get_tech,
-        ),
-        (
-            "Firewall",
-            get_firewall,
-        ),
+        ("Target", target_name),
+        ("IP Address", ip_address),
+        ("Ports / Services", port_text),
+        ("Server", get_server),
+        ("Technologies", technology_text),
+        ("Firewall",get_firewall),
     ]
 
     add_info_table(
@@ -1221,6 +1789,8 @@ def build_word_report(
     )
 
     document.add_paragraph("")
+
+  
 
     # -----------------------------------------------------
     # 4. VULNERABILITY FINDINGS
