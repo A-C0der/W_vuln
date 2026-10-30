@@ -23,9 +23,13 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 SECRET_KEY = 'django-insecure-pu85k!*d98*b*csofz@$e4s((#v3h**t@&jq!nt$da3a6hpx4!'
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+DEBUG = False
 
-ALLOWED_HOSTS = []
+ALLOWED_HOSTS = ["0.0.0.0","localhost","127.0.0.1"]
+
+STATIC_URL = "/static/"
+
+STATIC_ROOT = BASE_DIR / "staticfiles"
 
 
 # Application definition
@@ -80,7 +84,7 @@ WSGI_APPLICATION = 'W_vuln.wsgi.application'
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.postgresql',
-        "NAME": "W_vuln_scanner",
+        "NAME": "w_vuln_scanner",
         "USER": "sec_001_code",
         "PASSWORD": "C39/o1zq=UO8",
         "HOST": "localhost",
