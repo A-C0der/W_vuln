@@ -39,9 +39,9 @@ class TargetSerializer(serializers.ModelSerializer):
         ]
 
 
-class AIConfigurationSerializer(
-    serializers.ModelSerializer
-):
+
+
+class AIConfigurationSerializer(serializers.ModelSerializer):
 
     api_key_configured = serializers.SerializerMethodField()
 
@@ -70,24 +70,16 @@ class AIConfigurationSerializer(
             "api_key": {
                 "write_only": True,
                 "required": False,
+                "allow_blank": True,
             }
         }
 
-
     def get_api_key_configured(self, obj):
-
         return bool(obj.api_key)
 
-
     def create(self, validated_data):
-
-        user = self.context[
-            "request"
-        ].user
-
-        provider = validated_data.get(
-            "provider"
-        )
+        user = self.context["request"].user
+        provider = validated_data.get("provider")
 
         existing = AIConfiguration.objects.filter(
             user=user,
@@ -95,40 +87,26 @@ class AIConfigurationSerializer(
         ).first()
 
         if existing:
-
             raise serializers.ValidationError({
-                "provider":
-                    "This provider is already configured."
+                "provider": "This provider is already configured."
             })
 
+        # Do not pass temperature because it is not in the model.
         return AIConfiguration.objects.create(
             user=user,
             **validated_data
         )
 
-
-    def update(
-        self,
-        instance,
-        validated_data
-    ):
-
-        api_key = validated_data.get(
-            "api_key",
-            None
-        )
+    def update(self, instance, validated_data):
+        # Preserve the existing API key if no new key is provided.
+        api_key = validated_data.get("api_key")
 
         if not api_key:
+            validated_data.pop("api_key", None)
 
-            validated_data.pop(
-                "api_key",
-                None
-            )
+        return super().update(instance, validated_data)
 
-        return super().update(
-            instance,
-            validated_data
-        )
+
 
 class ScanSerializer(serializers.ModelSerializer):
     target_name = serializers.ReadOnlyField(

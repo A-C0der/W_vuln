@@ -1777,9 +1777,9 @@ def build_word_report(
     target_information = [
         ("Target", target_name),
         ("IP Address", ip_address),
-        ("Ports / Services", port_text),
+        ("Ports / Services", get_ports),
         ("Server", get_server),
-        ("Technologies", technology_text),
+        ("Technologies", get_tech),
         ("Firewall",get_firewall),
     ]
 

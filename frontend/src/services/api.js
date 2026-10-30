@@ -1,168 +1,108 @@
 import axios from "axios";
 
+const getBaseURL = () => {
+  
+  if (import.meta.env.DEV) {
+    return "http://localhost:8000/api";
+  }
+  return "/api";
+};
 
 const api = axios.create({
-  baseURL: "/api",
+  baseURL: getBaseURL(),
   headers: {
     "Content-Type": "application/json",
   },
 });
 
-
 let isRefreshing = false;
 let refreshSubscribers = [];
-
 
 const subscribeTokenRefresh = (callback) => {
   refreshSubscribers.push(callback);
 };
 
-
 const onRefreshed = (newAccessToken) => {
   refreshSubscribers.forEach((callback) => {
     callback(newAccessToken);
   });
-
   refreshSubscribers = [];
 };
-
 
 const clearAuthentication = () => {
   localStorage.removeItem("access_token");
   localStorage.removeItem("refresh_token");
 };
 
-
 api.interceptors.request.use(
   (config) => {
-
-    const accessToken =
-      localStorage.getItem("access_token");
-
+    const accessToken = localStorage.getItem("access_token");
     if (accessToken) {
-      config.headers.Authorization =
-        `Bearer ${accessToken}`;
+      config.headers.Authorization = `Bearer ${accessToken}`;
     }
-
     return config;
   },
-
-  (error) => {
-    return Promise.reject(error);
-  }
+  (error) => Promise.reject(error)
 );
 
-
 api.interceptors.response.use(
-  (response) => {
-    return response;
-  },
-
+  (response) => response,
   async (error) => {
-
     const originalRequest = error.config;
 
-    if (
-      error.response?.status !== 401 ||
-      originalRequest?._retry
-    ) {
+    if (error.response?.status !== 401 || originalRequest?._retry) {
       return Promise.reject(error);
     }
 
-    const refreshToken =
-      localStorage.getItem("refresh_token");
+    const refreshToken = localStorage.getItem("refresh_token");
 
     if (!refreshToken) {
-
       clearAuthentication();
-
       window.location.href = "/login";
-
       return Promise.reject(error);
     }
 
-
     if (isRefreshing) {
-
       return new Promise((resolve, reject) => {
-
-        subscribeTokenRefresh(
-          (newAccessToken) => {
-
-            if (!newAccessToken) {
-              reject(error);
-              return;
-            }
-
-            originalRequest.headers.Authorization =
-              `Bearer ${newAccessToken}`;
-
-            resolve(
-              api(originalRequest)
-            );
+        subscribeTokenRefresh((newAccessToken) => {
+          if (!newAccessToken) {
+            reject(error);
+            return;
           }
-        );
-
+          originalRequest.headers.Authorization = `Bearer ${newAccessToken}`;
+          resolve(api(originalRequest));
+        });
       });
     }
-
 
     originalRequest._retry = true;
     isRefreshing = true;
 
-
     try {
+     
+      const response = await api.post("/token/refresh/", {
+        refresh: refreshToken,
+      });
 
-      const response = await axios.post(
-        "/api/token/refresh/",
-        {
-          refresh: refreshToken,
-        }
-      );
-
-
-      const newAccessToken =
-        response.data.access;
-
+      const newAccessToken = response.data.access;
 
       if (!newAccessToken) {
-        throw new Error(
-          "Access token was not returned."
-        );
+        throw new Error("Access token was not returned.");
       }
 
-
-      localStorage.setItem(
-        "access_token",
-        newAccessToken
-      );
-
-
+      localStorage.setItem("access_token", newAccessToken);
       onRefreshed(newAccessToken);
 
-
-      originalRequest.headers.Authorization =
-        `Bearer ${newAccessToken}`;
-
-
+      originalRequest.headers.Authorization = `Bearer ${newAccessToken}`;
       return api(originalRequest);
-
     } catch (refreshError) {
-
       clearAuthentication();
-
       window.location.href = "/login";
-
-      return Promise.reject(
-        refreshError
-      );
-
+      return Promise.reject(refreshError);
     } finally {
-
       isRefreshing = false;
     }
   }
 );
-
 
 export default api;

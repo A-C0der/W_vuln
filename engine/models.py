@@ -56,6 +56,7 @@ class Target(models.Model):
     def __str__(self):
         return self.name
 
+
 class AIConfiguration(models.Model):
 
     PROVIDER_CHOICES = [
@@ -82,7 +83,10 @@ class AIConfiguration(models.Model):
         default="",
     )
 
-  
+    # Backend default temperature
+    temperature = models.FloatField(
+        default=0.7,
+    )
 
     enabled = models.BooleanField(
         default=True,
@@ -102,10 +106,7 @@ class AIConfiguration(models.Model):
 
     def __str__(self):
         return f"{self.user.username} - {self.provider}"
-
-
-
-# =========================================================
+#==========================
 # SCAN
 # =========================================================
 
