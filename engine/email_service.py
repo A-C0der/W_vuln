@@ -177,8 +177,5 @@ def build_email_report(scan):
         "SUMMARY",
         "-------",
         summary,
-        "",
-        "FINDINGS",
-        "--------",
     ]
     return "\n".join(lines)

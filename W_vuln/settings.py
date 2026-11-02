@@ -84,7 +84,7 @@ WSGI_APPLICATION = 'W_vuln.wsgi.application'
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.postgresql',
-        "NAME": "w_vuln_scanner",
+        "NAME": "W_vuln_scanner",
         "USER": "sec_001_code",
         "PASSWORD": "C39/o1zq=UO8",
         "HOST": "localhost",
