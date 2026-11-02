@@ -2,7 +2,7 @@ server {
     listen 80;
     server_name localhost;
 
-    root /home/kali/Documents/redteam/W_vuln/frontend/dist;
+    root /var/www/html/W_vuln/frontend/dist;
     index index.html;
 
     location / {

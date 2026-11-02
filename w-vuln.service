@@ -1,16 +1,15 @@
+
 [Unit]
-Description=W-Vuln Django Backend
+Description=W_Vuln Django Backend
 After=network.target postgresql.service
 
 [Service]
-Type=simple
 User=kali
-WorkingDirectory=/var/www/html/W_vuln
+Group=www-data
 
-ExecStart=/home/kali/Documents/redteam/W_vuln/schoolpj/bin/python \
-    manage.py runserver 127.0.0.1:8000
+WorkingDirectory= /var/www/html/W_vuln
 
+ExecStart=/var/www/html/W_vuln/project_venv/bin/python manage.py runserver
 Restart=on-failure
-
 [Install]
 WantedBy=multi-user.target
